@@ -71,6 +71,10 @@ Mode 2 flow (low tokens; `deepdive.py` is not used):
 4. `... check` until CLEAN -> `... render` (refuses on STOP, on the preflight subset STALE/MISSING/THESIS/LEDGER/CHARS,
    or a dirty narrative; never overwrites a version; no narrative = labelled automatic placeholders) -> `... publish`.
 5. S9 thesis update stays the owner's call.
+6. Leading indicator (factory, camera-parts stocks; owner 26 Nov 2569): `leading_cipa.py <T> [--scenario -20 -10 0]` ->
+   `reports\<T>\<T>_leading_<Q>.md` (Tier 3): backtest CIPA vs the segment by fiscal quarter, nowcast of the open quarter,
+   hypotheses for the next 1-2 quarters. Run after each quarter's results AND when a new CIPA month lands; the owner
+   copies the chosen hypothesis into thesis.md section 4 before results and scores it after. Never a table figure.
 Report sections: 1 sources + data-quality flags, 2 verdict + kill criteria, 3 P&L YoY/QoQ/YTD (+ seasonality note),
 4 mix + margin ladder, 5 operating leverage / cash / receivables / accrued SSO / capex commitments, 6 Oppday (Tier 2),
 7 watchlist, 8 after-quarter cross-check (CV Tier 2; broker / ThaiVI / guru Tier 3; no target prices). Tests: `python -X utf8 -m pytest -q tests/` from `scripts\`.
