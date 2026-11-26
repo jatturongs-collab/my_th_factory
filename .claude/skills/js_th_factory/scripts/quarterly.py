@@ -574,8 +574,31 @@ def out_path(pk):
     return Path(pk["stock_dir"]) / "report" / ("%s_quarterly_data_%s.json" % (pk["ticker"], pk["quarter"]["period"]))
 
 
+def is_factory(ticker, sdir=None):
+    """factory model: financials built by extract_fs_lake.py -> quarterly_factory.py (phase 5)"""
+    f = (Path(sdir) if sdir else WORK / ticker) / "report" / ("%s_financials.json" % ticker)
+    try:
+        return json.loads(f.read_text(encoding="utf-8")).get("extractor") == "extract_fs_lake.py"
+    except (OSError, ValueError):
+        return False
+
+
 def cmd_data(a):
-    pk = build(a.ticker.upper(), a.quarter, a.stock_dir)
+    T = a.ticker.upper()
+    if is_factory(T, a.stock_dir):
+        import quarterly_factory as QF
+        pk = QF.build(T, a.quarter, a.stock_dir)
+        print(pk["banner_md"])
+        if pk["status"] == "STOP" and "headline" not in pk:
+            print("STATUS: STOP (no data pack written)")
+            return 2
+        op = out_path(pk)
+        op.parent.mkdir(parents=True, exist_ok=True)
+        op.write_text(json.dumps(pk, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        print(QF.digest(pk))
+        print("\n-> %s" % op)
+        return 2 if pk["status"] == "STOP" else 0
+    pk = build(T, a.quarter, a.stock_dir)
     print(pk["banner_md"])
     if pk["status"] == "STOP" and "headline" not in pk:
         print("STATUS: STOP (no data pack written)")
@@ -621,7 +644,11 @@ def cmd_check(a):
     if not np_.is_file():
         print("no narrative %s — render will use labelled automatic placeholders" % np_)
         return 1
-    probs = R.check(pk, json.loads(np_.read_text(encoding="utf-8")))
+    nar = json.loads(np_.read_text(encoding="utf-8"))
+    probs = R.check(pk, nar)
+    if pk.get("model") == "factory":
+        import quarterly_factory as QF
+        probs += QF.check_extra(pk, nar)
     for x in probs:
         print("  - " + x)
     print("RESULT: %s" % ("CLEAN" if not probs else "%d problem(s)" % len(probs)))
@@ -654,12 +681,15 @@ def cmd_render(a):
     if np_.is_file() and not a.auto:
         nar = json.loads(np_.read_text(encoding="utf-8"))
         probs = R.check(pk, nar)
+        if pk.get("model") == "factory":
+            import quarterly_factory as QF
+            probs += QF.check_extra(pk, nar)
         if probs:
             print("\n".join("  - " + x for x in probs))
             sys.exit("STOP: narrative check found %d problem(s); fix %s (or --auto for placeholders only)" % (len(probs), np_.name))
     else:
-        nar = R.auto_narrative(pk)
-    md = R.build_md(pk, nar)
+        nar = R.auto_narrative(pk) if pk.get("model") != "factory" else __import__("quarterly_factory").auto_narrative(pk)
+    md = R.build_md(pk, nar) if pk.get("model") != "factory" else __import__("quarterly_factory").build_md(pk, nar)
     out = sdir / "report"
     stem = "%s_Quarterly_Report_%s" % (T, per)
     v = int(a.version) if a.version else R.next_version([out, Path(JS["reports_root"]) / T], stem)

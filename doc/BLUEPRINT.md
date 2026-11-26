@@ -72,7 +72,7 @@
 | 2 ส่วนกลาง | `fiscal.py` + tests; ต่อเข้า source_ledger / external_sources / quarter_sources / js_report / notes_q / preflight (+FISCAL); กติกาไทยก่อนอังกฤษสำหรับ FS | เสร็จ 26 พ.ย. 2569 (123 tests ผ่าน; ยังไม่ commit) — quarter_sources/preflight เทียบงวดด้วยป้าย PERIOD (เรียงถูกภายในหุ้นเดียว); STALE ต้องตรวจคีย์งวดของ extractor ใน phase 3 |
 | 3 S1 model | 3a `extract_fs_lake.py` (lake FS .txt ทีละงวด, คีย์ตามป้ายบริษัท, tie-out ทุกงวด) · 3b `fs_notes_factory.py` (สินค้าคงเหลือ RM/WIP/FG/NRV, ค่าใช้จ่ายตามลักษณะ, ส่วนงาน, BOI, core profit = NP − FX หลังภาษี: FX จาก MD&A เมื่อระบุยอด (`mda_fx.py`) ไม่มีใช้ FX ยังไม่เกิดขึ้นจากงบกระแสเงินสด) · 3c build_finance_sheet โหมดโรงงาน (งบเดี่ยว, หัวคอลัมน์ FY2568 (เม.ย.68–มี.ค.69)) | เสร็จ 26 พ.ย. 2569 (3a+3b+3c, ยังไม่ commit): TMW v1 workbook 8 ชีต `check_workbook` CLEAN; ประเมินมูลค่ารอเจ้าของอนุมัติ `TMW_assumptions.json` (L20) |
 | 4 Mode 1 | factory_taxonomy, question_bank_factory, KPI โรงงาน, narrative, gates, thesis | รอ (ต้องได้หลัก 3 ข้อ + เกณฑ์ phase จากเจ้าของ) |
-| 5 Mode 2 | quarterly Q2 FY2569 ของ TMW | รอ |
+| 5 Mode 2 | quarterly Q2 FY2569 ของ TMW | Q2/2569 v1 ออกแล้ว 26 พ.ย. 2569 (`quarterly_factory.py` ผ่าน `quarterly.py` dispatch; preflight STALE/MISSING โหมดโรงงาน); ยังไม่ commit |
 | 6 Retro | เลื่อนชั้นบทเรียน; ตัดสิน fork vs ส่วนกลาง | รอ |
 
 ## 6. งานค้างเฉพาะหุ้น

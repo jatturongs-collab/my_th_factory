@@ -7,6 +7,7 @@ Checks only the ticker given (never all hospitals). Fail-closed: an error inside
 `deepdive.py render` and `deepdive_workbook.py` call gate() and refuse to run on FAIL.
 
   1 STALE      every dataset reaches the newest period that has documents of its kind in D:\data_lake\INDEX.csv
+               (factory = extract_fs_lake financials: segment + inventory notes instead of mda.json / revenue mix)
   2 MISSING    a row blank for every period while that period's source text has its keywords
   3 PRICE      price used by the report is not older than the newest SET factsheet on disk (work + mydata_bot staging),
                and the narrative text quotes no other price of this stock ('ราคา x บาท' within ±25% of it)
@@ -101,6 +102,8 @@ def c1_stale(t, q, ctx):
     have = max(fin.get("quarters") or ["-"])
     if need_fs and have < need_fs:
         out.append("financials.json ends %s, FS documents reach %s (rerun extract_financials)" % (have, need_fs))
+    if is_factory(fin):
+        return out + factory_stale(fin, need_fs)
     mda_p = rep / ("%s_mda.json" % t)
     if need_mda:
         if not mda_p.is_file():
@@ -136,6 +139,28 @@ def c1_stale(t, q, ctx):
     return out
 
 
+def is_factory(fin):
+    """factory model = financials built by extract_fs_lake.py (phase 3); MD&A text is read by the report itself"""
+    return fin.get("extractor") == "extract_fs_lake.py"
+
+
+def factory_stale(fin, need_fs):
+    """factory: segment and inventory note data must reach the newest FS quarter (fs_notes_factory, tied to statements)"""
+    out, facts = [], fin.get("facts") or {}
+    if not need_fs:
+        return out
+    for key, what in (("seg1_rev", "segment note"), ("inv_total", "inventory note")):
+        ks = [k.split("|")[2] for k in facts if k.split("|")[1] == key and re.fullmatch(r"\d{4}Q[1-4]", k.split("|")[2])]
+        hv = max(ks or ["-"])
+        if hv < need_fs:
+            out.append("%s (%s) ends %s, FS documents reach %s (rerun extract_fs_lake.py)" % (key, what, hv, need_fs))
+    return out
+
+
+MISSING_ROWS_FACTORY = [   # factory nature lines (fs_notes_factory.NATURE) the annual notes of TMW disclose
+    ("expenses by nature", ["exp_rm", "exp_staff", "exp_da", "exp_utilities"],
+     r"ค่าใช้จ่ายตามลักษณะ|แยกตามลักษณะ|expenses by nature", "*_FS_FY-%d_notes*.txt"),
+]
 MISSING_ROWS = [   # (label, fact keys, keyword regex, lake file glob per FY BE year)
     ("expenses by nature", ["exp_staff", "exp_doctor", "exp_medicine", "exp_da", "exp_referral"],
      r"ค่าใช้จ่ายตามลักษณะ|แยกตามลักษณะ|ค่าใช้จ่ายตามธรรมชาติ|expenses by nature", "*_FS_FY-%d_notes*.txt"),
@@ -147,7 +172,7 @@ def c2_missing(t, q, ctx):
     facts = fin.get("facts") or {}
     years = [y for y in fin.get("years") or [] if "%dQ4" % y <= q][-6:]
     filings = LAKE / "TH" / t / "filings"
-    for label, keys, kw, pat in MISSING_ROWS:
+    for label, keys, kw, pat in (MISSING_ROWS_FACTORY if is_factory(fin) else MISSING_ROWS):
         rx = re.compile(kw, re.I)
         hits = []
         for y in years:
