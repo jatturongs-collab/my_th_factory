@@ -5,9 +5,10 @@ r"""js_report.py - one entry point for both report modes of js_th_hospital.
     python -X utf8 js_report.py --mode annual    --ticker RJH data|check|render [--version N] [--force]
     python -X utf8 js_report.py --mode annual    --ticker RJH status          # is an annual report due? (no side effects)
 
-Mode 1 annual  = the 15-section deep-dive (deepdive.py, unchanged). Run on initial coverage, or once a year from
-                 1 May (after the One Report, AGM and annual filings). Cycle label = Buddhist year:
-                 cycle C is open from 1 May (C-543) to 30 April of the next year.
+Mode 1 annual  = the 15-section deep-dive (deepdive.py, unchanged). Run on initial coverage, or once a year after
+                 the One Report, AGM and annual filings. The cycle opens on fiscal.annual_open(): day 1 of the 5th month
+                 after the stock's fiscal year end (December -> 1 May, TMW March -> 1 Aug). Cycle label C = the FY
+                 it covers + 1 (FY-<C-1>); for December and March year ends C = the Buddhist year in which it opens.
                    - no DeepDive report yet for the ticker          -> allowed (initial coverage)
                    - reports already exist for the open cycle      -> allowed (new version of this year's report)
                    - open cycle has no report yet                   -> allowed only when the lake holds the One Report
@@ -24,19 +25,22 @@ sys.path.insert(0, str(HERE))
 JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
 CFG = json.loads(Path(r"D:\.AI\mydata_bot\config\config.json").read_text(encoding="utf-8"))
 WORK, REPORTS, LAKE = Path(JS["work_root"]), Path(JS["reports_root"]), Path(CFG["data_lake_dir"])
-OPEN_MONTH, OPEN_DAY = 5, 1
+import fiscal  # noqa: E402  (annual cycle from the stock's fiscal year end)
 
 
 # ------------------------------------------------------------------ annual gate (pure: testable)
-def open_cycle(today):
-    """Buddhist-year label of the annual cycle open on `today` (1 May CE y .. 30 Apr CE y+1 -> y+543)."""
-    y = today.year if (today.month, today.day) >= (OPEN_MONTH, OPEN_DAY) else today.year - 1
-    return y + 543
+def open_cycle(today, ticker="", table=None):
+    """label of the annual cycle open on `today` = FY covered + 1 (December: 1 May CE y .. 30 Apr CE y+1 -> y+543)."""
+    return fiscal.annual_fy(ticker, today, table) + 1
 
 
-def next_open(today):
-    y = today.year if (today.month, today.day) < (OPEN_MONTH, OPEN_DAY) else today.year + 1
-    return date(y, OPEN_MONTH, OPEN_DAY)
+def cycle_open(cycle, ticker="", table=None):
+    """day cycle C opened (fiscal.annual_open of FY-<C-1>)"""
+    return fiscal.annual_open(ticker, cycle - 1, table)
+
+
+def next_open(today, ticker="", table=None):
+    return cycle_open(open_cycle(today, ticker, table) + 1, ticker, table)
 
 
 def report_cycles(names, ticker):
@@ -53,28 +57,29 @@ def annual_inputs(filing_names, prior_be):
     """What the lake holds for year prior_be: One Report (main book, Thai or English), FY statements + notes, AGM."""
     has = lambda rx: any(re.fullmatch(rx, n) for n in filing_names)
     return {"one_report": has(r"\d{4}-\d{2}-\d{2}_One-Report_%d(_en)?(_v\d+)?\.(pdf|txt)" % prior_be),
-            "fs_statements": has(r"\d{4}-\d{2}-\d{2}_FS_FY-%d_statements(_v\d+)?\.(xlsx|txt|pdf)" % prior_be),
-            "fs_notes": has(r"\d{4}-\d{2}-\d{2}_FS_FY-%d_notes(_v\d+)?\.(docx|txt|pdf)" % prior_be),
+            "fs_statements": has(r"\d{4}-\d{2}-\d{2}_FS_FY-%d_statements(_v\d+)?\.(xlsx|xls|txt|pdf)" % prior_be),
+            "fs_notes": has(r"\d{4}-\d{2}-\d{2}_FS_FY-%d_notes(_v\d+)?\.(docx|doc|txt|pdf)" % prior_be),
             "agm": has(r"\d{4}-\d{2}-\d{2}_AGM_.*%d.*" % (prior_be + 1)) or has(r"\d{4}-\d{2}-\d{2}_AGM_.*%d.*" % prior_be)}
 
 
-def annual_gate(ticker, today, report_names, filing_names):
+def annual_gate(ticker, today, report_names, filing_names, table=None):
     """-> (allowed, cycle, reason lines)."""
-    cyc = open_cycle(today)
+    cyc = open_cycle(today, ticker, table)
     have = report_cycles(report_names, ticker)
     why = []
     if not have:
         return True, cyc, ["ยังไม่เคยมีรายงาน DeepDive ของ %s — initial coverage" % ticker]
     if cyc in have:
         return True, cyc, ["รอบ %d เปิดอยู่และมีรายงานแล้ว (v%s) — ออกเวอร์ชันใหม่ของรอบนี้ได้; รอบถัดไป %d เปิด %s"
-                           % (cyc, max(have[cyc]), cyc + 1, next_open(today).isoformat())]
+                           % (cyc, max(have[cyc]), cyc + 1, next_open(today, ticker, table).isoformat())]
     last = max(have)
     inp = annual_inputs(filing_names, cyc - 1)
     miss = [k for k in ("one_report", "fs_statements", "fs_notes") if not inp[k]]
     if last >= cyc:
         return False, cyc, ["มีรายงานรอบ %d ซึ่งใหม่กว่ารอบที่เปิดอยู่ (%d) — ตรวจชื่อไฟล์" % (last, cyc)]
     if miss:
-        return False, cyc, ["รอบ %d เปิดแล้ว (ตั้งแต่ 1 พ.ค.) แต่ lake ยังขาดเอกสารปี %d: %s" % (cyc, cyc - 1, ", ".join(miss)),
+        return False, cyc, ["รอบ %d เปิดแล้ว (ตั้งแต่ %s) แต่ lake ยังขาดเอกสารปี %d: %s" % (
+                                cyc, cycle_open(cyc, ticker, table).isoformat(), cyc - 1, ", ".join(miss)),
                             "รอให้ bot ดึง One Report / งบปี %d ก่อน หรือใช้ --force (เจ้าของสั่ง)" % (cyc - 1)]
     why.append("รอบ %d เปิดแล้ว และ lake มี One Report + งบปี %d ครบ" % (cyc, cyc - 1))
     if not inp["agm"]:

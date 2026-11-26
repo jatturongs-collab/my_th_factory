@@ -52,7 +52,7 @@
 - **Rule:** เขียน path แบบ Windows ลงไฟล์ผ่าน Python ด้วย raw string (`r"filings\2026-…"`) หรือใช้ `/` เท่านั้น
 - **Why:** ใน string ปกติ `\2xx` ถูกอ่านเป็นรหัส octal, `\t` เป็น TAB, `\a` เป็น BEL — path เสียเงียบ ๆ
 - **How:** preflight ข้อ 9 ค้นอักขระควบคุมในไฟล์ข้อมูลของหุ้นที่ทำ → FAIL พร้อมบรรทัด
-- **Factory case:** 26 พ.ย. 2569 `AGENTS.md` ของโปรเจกต์ (ก่อน fork) มี `scripts<TAB>iers.py` แทน `scripts\tiers.py` — ด่านข้อ 9 ไม่ตรวจ AGENTS.md (ดู Pending ใน hospital memory.md)
+- **Factory case:** 26 พ.ย. 2569 `AGENTS.md` ของโปรเจกต์ (ก่อน fork) มี `scripts<TAB>iers.py` แทน `scripts\tiers.py` — ด่านข้อ 9 ไม่ตรวจ AGENTS.md (ดู Pending ใน hospital memory.md); 26 พ.ย. 2569 ด่านข้อ 9 ตรวจ `AGENTS.md` + `memory.md` แล้ว (นับ TAB ด้วย)
 
 ### L12 — แหล่งภายนอกหลังสิ้นงวดต้องเทียบทุกชิ้น สคริปต์เป็นคนหา | status: inherited → `js_th_factory/scripts/external_sources.py` + `render_quarterly.check_external` (§8)
 - **Rule:** รายงานไตรมาสต้องเทียบทุกบทวิเคราะห์โบรกเกอร์ / guru / โพสต์ ThaiVI / company visit ที่ลงวันที่หลังวันสิ้นงวด ทีละข้อกล่าวอ้าง: ยืนยัน · ต่าง · ยังยืนยันไม่ได้ (watchlist) · ประเด็นที่รายงานไม่มี; ไม่ใช้ราคาเป้า/คำแนะนำ
@@ -67,8 +67,20 @@
 ### L14 — งวดของงบมาจากหัวงบ ไม่ใช่ชื่อไฟล์หรือชื่อโฟลเดอร์ SET | status: new
 - **Rule:** งวด (PERIOD) และวันที่หน้าชื่อไฟล์ FS ต้องตรงกับวันที่ในหัวงบ ("ณ วันที่ …" / "As at …") และรอบบัญชีของบริษัท; ไม่ตรง = หยุด
 - **Why:** bot เดิมแปลงชื่อโฟลเดอร์ SET (`FS3_Year2565_Annual`) แบบปีปฏิทิน งบ 31 มี.ค. จึงถูกตั้งเป็น FY ผิดปี วันที่เป็นอนาคต และงบไตรมาสเลื่อนไป 1 ไตรมาส ถ้าไม่ตรวจ model จะเอางบผิดงวดมาเทียบกัน
-- **How:** bot แก้แล้ว (`fiscal_year_end.csv`, อ่านหัวงบ, `renamed_from` / `event_date` ใน manifest); เสนอเลื่อนชั้นเป็นด่าน preflight FISCAL ใน `js_th_factory` (phase 2)
+- **How:** bot แก้แล้ว (`fiscal_year_end.csv`, อ่านหัวงบ, `renamed_from` / `event_date` ใน manifest); ด่านทำแล้ว 26 พ.ย. 2569 = preflight ข้อ 11 FISCAL + `fiscal.py` (รอ retro เลื่อน status)
 - **Case:** TMW 26 พ.ย. 2569 — เดิม `2026-12-31_FS_FY-2569` = งบ 31 มี.ค. 2569 (FY2568), `2026-03-31_FS_Q1-2569` = งบ 30 มิ.ย. 2569; แก้ 2 รอบ → ตรงหัวงบครบ 20 งวด
+
+### L15 — หัวงบอ่านจากวันที่ที่พบบ่อยที่สุด ไม่ใช่บรรทัดแรก: ไฟล์ .xls อาจมีชีตแม่แบบเก่าปน | status: new
+- **Rule:** สคริปต์ที่อ่านงวดหรือตัวเลขจากงบ .xls/.xlsx ต้องเลือกชีตหรือบล็อกที่หัวงบตรงกับงวดของไฟล์ (`fiscal.header_end` = วันที่ที่พบบ่อยที่สุด) ห้ามใช้ชีตแรกหรือบรรทัดแรก
+- **Why:** งบปี TMW ทุกปี (FY-2564 ถึง FY-2568, .xls) มีชีต "balance sheet cost" หัวงบ 31 มี.ค. 2557/2556 ค้างจากแม่แบบเก่าอยู่ก่อนชีตจริง (ชีตจริงเริ่มบรรทัด 398 ของ .txt) อ่านบรรทัดแรกจะได้งวดผิดและตัวเลขผิดปี
+- **How:** preflight FISCAL ใช้ `fiscal.header_end` แล้ว; เสนอให้ phase 3 `extract_financials` ข้ามบล็อกที่หัวงบไม่ตรงงวดของไฟล์ + เทสต์บน TMW FY-2568
+- **Case:** TMW 26 พ.ย. 2569 — `2026-03-31_FS_FY-2568_statements.txt` L12 "ณ วันที่ 31 มีนาคม 2557" (แม่แบบ), L398 "ณ วันที่ 31 มีนาคม 2569" (งบจริง)
+
+### L16 — ฉบับอังกฤษของ FS ตั้งชื่อ `<subtype>_en`: กฎไทยก่อนอังกฤษต้องอยู่ที่เดียว | status: new
+- **Rule:** การตัดสินว่าไฟล์ใดเป็นฉบับอังกฤษและมีฉบับไทยคู่ ใช้ `lake_adapter.is_english` / `thai_sub` เท่านั้น (lake_adapter, quarter_sources, source_ledger เรียกตัวเดียวกัน)
+- **Why:** โค้ด hospital รู้จักแค่ subtype `en`; FS ของ TMW เป็น `statements_en` / `notes_en` / `auditor-report_en` จึงไม่ถูกนับเป็นฉบับคู่ (lake_adapter ไม่แสดงว่าข้าม, ledger ไม่ขึ้น "ข้าม (มีฉบับไทย)", งวดที่มีแต่ฉบับอังกฤษจะหาย)
+- **How:** แก้แล้ว 26 พ.ย. 2569: `thai_sub()`, `quarter_sources.pick_fs`, ledger flag `en-twin` + เติม use N / "ข้าม (มีฉบับไทย)"; เทสต์ `tests/test_fiscal_wiring.py`
+- **Case:** TMW Q2-2566 ถึง Q3-2568 — ทุกงวดมีฉบับ `_en` คู่กับฉบับไทย
 
 ---
 

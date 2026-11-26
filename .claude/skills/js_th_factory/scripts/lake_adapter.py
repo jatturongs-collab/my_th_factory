@@ -113,10 +113,19 @@ THAI = re.compile(r"[฀-๿]")
 LETTER = re.compile(r"[A-Za-z฀-๿]")
 
 
+EN_SUFFIX = re.compile(r"(?:^|_)(?:en|eng|english)$", re.I)
+
+
+def thai_sub(sub):
+    """subtype without its English marker: 'statements_en' -> 'statements', 'en' -> '' (TMW FS: <sub>_en)"""
+    return EN_SUFFIX.sub("", sub or "")
+
+
 def is_english(f):
-    """English twin of a Thai filing: subtype 'en', or a text that is under 20% Thai letters.
+    """English twin of a Thai filing: subtype 'en' or '<sub>_en' (TMW FS statements_en / notes_en / auditor-report_en),
+    or a text that is under 20% Thai letters.
     The bot used to name the English MD&A '_v2' when its name clashed with the Thai one (RJH MDA_Q3-2569_v2)."""
-    if f["sub"].lower() in ("en", "eng", "english"):
+    if EN_SUFFIX.search(f["sub"] or ""):
         return True
     head = f["path"].read_text(encoding="utf-8", errors="ignore")[:6000]
     letters = len(LETTER.findall(head))
@@ -127,7 +136,7 @@ def overlay(job, lake):
     files = [x for x in (parse(p) for p in (lake / "filings").glob("*.txt")) if x]
     # drop an English twin only when a Thai file covers the same type/period/subtype (never lose a period)
     def slot(f):
-        return (f["type"], f["period"], "" if f["sub"].lower() in ("en", "eng", "english") else f["sub"])
+        return (f["type"], f["period"], thai_sub(f["sub"]))
     eng = [f for f in files if f["type"] in ("FS", "MDA", "One-Report") and is_english(f)]
     thai_slots = {slot(f) for f in files if f not in eng}
     english = [f for f in eng if slot(f) in thai_slots]
@@ -135,7 +144,8 @@ def overlay(job, lake):
         print("  skip English twin: filings/%s" % f["path"].name)
     files = [f for f in files if f not in english]
     # FS: one block per period, in the iDisc combined format the extractor reads
-    fs = newest([f for f in files if f["type"] == "FS"], lambda f: (f["period"], f["sub"]))
+    # key on the Thai subtype: an English-only part (no Thai twin, so not dropped above) still fills its slot
+    fs = newest([f for f in files if f["type"] == "FS"], lambda f: (f["period"], thai_sub(f["sub"])))
     periods = sorted({f["period"] for f in fs.values()}, key=be_q)
     out = []
     for per in periods:

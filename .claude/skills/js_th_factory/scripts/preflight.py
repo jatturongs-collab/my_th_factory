@@ -16,9 +16,13 @@ Checks only the ticker given (never all hospitals). Fail-closed: an error inside
   7 LEDGER     source_ledger.py <T> <Q> --check is OK
   8 ORIGIN     every file in reports\<T>\ comes from a known script / pattern
   9 CHARS      no control characters in source_notes.md, thesis.md, the narrative, assumptions (broken Windows paths)
-                 a stray carriage return inside a line counts too (memory.md L11 case 2)
+                 a stray carriage return inside a line counts too (memory.md L11 case 2); also the project rule files
+                 AGENTS.md and memory.md, where a TAB counts too ('scripts\tiers.py' -> 'scripts<TAB>iers.py', L11)
   10 GURU      every guru text in the lake (references\guru\<name>\*.md|*.txt, DIGEST.md first) has an identical
                copy in work\<T>\md\analyst_notes\guru_<name>__<file> - the writers read only work\ (memory.md L13)
+  11 FISCAL    every FS file of the stock in filings\: name date = fiscal.period_end(PERIOD) (fiscal_year_end.csv), and
+               the statement header date (most frequent 'ณ วันที่ / สิ้นสุดวันที่ / As at') = name date; statements and
+               notes need a readable .txt with a header date (memory.md L14)
 
 Only the OWNER waives a failure, in reports\<T>\waivers.md (the AI never writes it; a Claude Code hook blocks it):
     - Q3-2569 | 8 | RJH_SSO_insured_by_hospital_v3.xlsx | why | owner, date
@@ -30,6 +34,10 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import fiscal  # noqa: E402  (every period / date calculation - memory.md L14)
+PROJECT = HERE.parents[3]                           # D:\.AI\my_project\my_th_factory
+RULE_FILES = [PROJECT / "AGENTS.md", PROJECT / "memory.md"]
 CFG = json.loads(Path(r"D:\.AI\mydata_bot\config\config.json").read_text(encoding="utf-8"))
 JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
 LAKE, WORK, REPORTS = Path(CFG["data_lake_dir"]), Path(JS["work_root"]), Path(JS["reports_root"])
@@ -37,7 +45,7 @@ STAGING = Path(CFG["mydata_dir"]) / "data" / "staging"
 INDEX = LAKE / "INDEX.csv"
 
 NAMES = {1: "STALE", 2: "MISSING", 3: "PRICE", 4: "VALUATION", 5: "THESIS", 6: "WORK<PUB", 7: "LEDGER", 8: "ORIGIN",
-         9: "CHARS", 10: "GURU"}
+         9: "CHARS", 10: "GURU", 11: "FISCAL"}
 
 
 # ------------------------------------------------------------------ periods
@@ -309,16 +317,21 @@ def c8_origin(t, q, ctx):
 
 
 RE_CTRL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+RE_CTRL_TAB = re.compile("[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f]")   # rule files: a TAB is a broken '\t' path too
 
 
-def c9_chars(t, q, ctx):
+def c9_chars(t, q, ctx, rule_files=None):
     """control characters in hand/AI-written text files (memory.md L11: '\\202' in a Python string = U+0082)"""
     files = [LAKE / "TH" / t / "references" / "source_notes.md", LAKE / "TH" / t / "references" / "thesis.md",
              ctx["rep"] / ("%s_deepdive_narrative.json" % t), REPORTS / t / ("%s_assumptions.json" % t)]
+    rules = RULE_FILES if rule_files is None else [Path(x) for x in rule_files]
     out = []
-    for f in files:
+    for f in files + rules:
         if not f.is_file():
+            if f in rules:
+                out.append("%s missing - project rule file not found" % f)
             continue
+        rx = RE_CTRL_TAB if f in rules else RE_CTRL
         # split on "\n" only: splitlines() also breaks on a stray "\r" (VIH 25 Nov 2569: "work\VIH\report" written
         # in a non-raw string became "VIH<CR>eport"), so the check never saw it. A "\r" not just before "\n" is a fault.
         raw = f.read_bytes().decode("utf-8", errors="replace")
@@ -328,7 +341,7 @@ def c9_chars(t, q, ctx):
                 out.append("%s:L%d stray carriage return near %r - a Windows path written in a non-raw Python string ('\\r')?" % (
                     f.name, i, line[max(0, line.index("\r") - 15):line.index("\r") + 10]))
                 continue
-            for m in RE_CTRL.finditer(line):
+            for m in rx.finditer(line):
                 out.append("%s:L%d control char U+%04X near %r - a Windows path written in a non-raw Python string?" % (
                     f.name, i, ord(m.group()), line[max(0, m.start() - 15):m.end() + 10]))
                 break
@@ -351,8 +364,45 @@ def c10_guru(t, q, ctx):
     return out
 
 
+FS_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})_FS_(Q[1-4]-25\d\d|FY-25\d\d)(?:_(?!v\d+$)(.+?))?(?:_v(\d+))?$")
+FS_NEED_HEADER = ("statements", "notes")        # must show their date; auditor-report is checked when it has one
+
+
+def c11_fiscal(t, q, ctx, lake_tdir=None, table=None):
+    """FS name date / PERIOD / statement header must agree with the stock's fiscal year (memory.md L14)."""
+    fdir = (Path(lake_tdir) if lake_tdir else LAKE / "TH" / t) / "filings"
+    if not fdir.is_dir():
+        return ["no filings folder %s" % fdir]
+    docs = {}
+    for f in sorted(fdir.iterdir()):
+        if f.is_file() and FS_NAME.match(f.stem):
+            docs.setdefault(f.stem, []).append(f)
+    if not docs:
+        return ["no FS file in %s" % fdir]
+    month, out = fiscal.fy_end_month(t, table), []
+    for stem, files in sorted(docs.items()):
+        d, per, sub = FS_NAME.match(stem).group(1, 2, 3)
+        base = re.sub(r"_(en|eng|english)$", "", sub or "", flags=re.I)
+        want = fiscal.period_end(t, per, table)
+        if d != want.isoformat():
+            out.append("%s: name date %s but %s ends %s (year-end month %d, fiscal_year_end.csv)" % (stem, d, per, want, month))
+        txt = next((x for x in files if x.suffix.lower() == ".txt"), None)
+        if txt is None:
+            if base in FS_NEED_HEADER:
+                out.append("%s: no .txt twin - header date unread" % stem)
+            continue
+        h = fiscal.header_end(txt.read_text(encoding="utf-8", errors="ignore"))
+        if h is None:
+            if base in FS_NEED_HEADER:
+                out.append("%s.txt: no 'ณ วันที่ / สิ้นสุดวันที่ / As at' date found" % stem)
+            continue
+        if h[0].isoformat() != d:
+            out.append("%s.txt:L%d header says %s (seen %dx) but the name says %s (%s)" % (stem, h[2], h[0], h[1], d, per))
+    return out
+
+
 CHECKS = {1: c1_stale, 2: c2_missing, 3: c3_price, 4: c4_valuation, 5: c5_thesis, 6: c6_work, 7: c7_ledger, 8: c8_origin,
-          9: c9_chars, 10: c10_guru}
+          9: c9_chars, 10: c10_guru, 11: c11_fiscal}
 
 
 # ------------------------------------------------------------------ waivers + runner

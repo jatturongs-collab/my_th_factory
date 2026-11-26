@@ -9,7 +9,7 @@ capital commitments in a sentence, not a table. This reader looks for meaning, n
   receivables   the aging table after a line about "อายุหนี้ / aging" that follows the trade-receivables heading
   accrued       the accrued medical income table (SSO subtotal, high-cost / AdjRW>2 row, net)
   commitments   a 4-number table (fs_notes.parse_commitments) or, failing that, sentences that say
-                "ภาระผูกพัน ... จำนวนเงิน X ล้านบาทในงบการเงินรวม (31 ธันวาคม 25xx : จำนวนเงิน Y ...)" about
+                "ภาระผูกพัน ... จำนวนเงิน X ล้านบาทในงบการเงินรวม (31 ธันวาคม / มีนาคม 25xx : จำนวนเงิน Y ...)" about
                 construction / equipment / software (short-term leases and service contracts are left out)
 
 Values: THB million, consolidated, (current date, prior year-end). Each carries "<file>:L<n>". Not found = None.
@@ -36,7 +36,9 @@ CAPEX_RX = re.compile(r"ก่อสร้าง|อาคาร|เครื่
 NOT_CAPEX = re.compile(r"เช่าระยะสั้น|สัญญาบริการ|สถาบันการเงิน|ค้ำประกัน|short-term lease|service contract", re.I)
 AMT = r"([\d,]+(?:\.\d+)?)\s*(ล้านบาท|พันบาท|บาท)"
 CUR_RX = re.compile(r"จำนวนเงิน\s*" + AMT + r"\s*(?:ใน)?งบการเงินรวม")
-PRIOR_RX = re.compile(r"\(\s*31\s*ธันวาคม\s*25\d\d\s*:\s*จำนวนเงิน\s*" + AMT + r"\s*(?:ใน)?งบการเงินรวม")
+# prior year-end = any month (December for hospitals, 31 มีนาคม for TMW - fiscal_year_end.csv)
+TH_MONTH = r"(?:มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)"
+PRIOR_RX = re.compile(r"\(\s*\d{1,2}\s*" + TH_MONTH + r"\s*25\d\d\s*:\s*จำนวนเงิน\s*" + AMT + r"\s*(?:ใน)?งบการเงินรวม")
 
 
 def _amt(num, unit):
@@ -160,7 +162,7 @@ def commitments(lines, label):
         cur = _amt(*m.groups())
         if p:
             prior = _amt(*p.groups())
-        elif re.search(r"และ(วันที่)?\s*31\s*ธันวาคม\s*25\d\d", ln):
+        elif re.search(r"และ(วันที่)?\s*\d{1,2}\s*" + TH_MONTH + r"\s*25\d\d", ln):
             prior = cur          # "ณ วันที่ 30 ก.ย. และวันที่ 31 ธ.ค. ... จำนวนเงิน X" = same amount on both dates
         else:
             prior = None

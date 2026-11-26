@@ -588,7 +588,7 @@ def cmd_data(a):
     return 2 if pk["status"] == "STOP" else 0
 
 
-PREFLIGHT_SUBSET = (1, 2, 5, 7, 9)          # STALE, MISSING, THESIS, LEDGER, CHARS (price/valuation are Mode 1 checks)
+PREFLIGHT_SUBSET = (1, 2, 5, 7, 9, 11)      # STALE, MISSING, THESIS, LEDGER, CHARS, FISCAL (price/valuation are Mode 1 checks)
 
 
 def load_pack(a):

@@ -20,6 +20,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tiers import KIND, ORDER  # noqa: E402
+import fiscal  # noqa: E402  (period dates - never a December year end by default)
+import lake_adapter as la  # noqa: E402  (NAME, is_english, thai_sub - one Thai-before-English rule for the skill)
 
 HERE = Path(__file__).resolve().parent
 CFG = json.loads(Path(r"D:\.AI\mydata_bot\config\config.json").read_text(encoding="utf-8"))
@@ -34,16 +36,11 @@ DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})_")
 COLS = ["#", "tier", "folder", "document", "formats", "period", "flags", "use", "how", "why"]
 
 
-def quarter_window(period):
-    """Q3-2569 -> (2026-09-30, 2026-12-31). BE year - 543 = CE year."""
-    q, be = int(period[1]), int(period[-4:])
-    ce = be - 543
-    ends = {1: (3, 31), 2: (6, 30), 3: (9, 30), 4: (12, 31)}
-    m, d = ends[q]
-    start = date(ce, m, d)
-    nq, ny = (1, ce + 1) if q == 4 else (q + 1, ce)
-    m, d = ends[nq]
-    return start, date(ny, m, d)
+def quarter_window(period, ticker=""):
+    """(end of the quarter, end of the next quarter) from the stock's fiscal year (fiscal.py).
+    December: Q3-2569 -> (2026-09-30, 2026-12-31); TMW (March): Q2-2569 -> (2026-09-30, 2026-12-31),
+    Q4-2568 -> (2026-03-31, 2026-06-30)."""
+    return fiscal.period_end(ticker, period), fiscal.period_end(ticker, fiscal.next_quarter(period))
 
 
 def periods_for(period):
@@ -98,7 +95,7 @@ def build(ticker, period):
         sys.exit(f"no lake folder {tdir}")
     idx = load_index(ticker)
     disk = scan_disk(tdir)
-    start, end = quarter_window(period)
+    start, end = quarter_window(period, ticker)
     pers = periods_for(period)
 
     docs = {}
@@ -139,7 +136,31 @@ def build(ticker, period):
                 d["flags"].add(f"dup-of:{Path(other).name}")
             else:
                 sha_seen[d["sha"]["txt"]] = key
+    mark_english_twins(tdir, docs)
     return docs, (start, end)
+
+
+EN_SKIP = ("N", "", "ข้าม (มีฉบับไทย)")       # AGENTS.md: English FS / MD&A / One-Report twin of a Thai file
+
+
+def mark_english_twins(tdir, docs):
+    """flag 'en-twin' + pre-fill use N / 'ข้าม (มีฉบับไทย)' on an English filing whose Thai twin is in the ledger too."""
+    parsed = {}
+    for key, d in docs.items():
+        if d["folder"] != "filings":
+            continue
+        m = la.NAME.match(Path(key).name)
+        if not m or m.group(2) not in ("FS", "MDA", "One-Report"):
+            continue
+        sub = m.group(4) or ""
+        txt = tdir / (key + ".txt")
+        eng = la.is_english({"sub": sub, "path": txt}) if txt.is_file() else bool(la.EN_SUFFIX.search(sub))
+        parsed[key] = ((m.group(2), m.group(3), la.thai_sub(sub)), eng)
+    thai_slots = {slot for slot, eng in parsed.values() if not eng}
+    for key, (slot, eng) in parsed.items():
+        if eng and slot in thai_slots:
+            docs[key]["flags"].add("en-twin")
+            docs[key]["auto"] = EN_SKIP
 
 
 def load_prev(path):
@@ -169,7 +190,8 @@ def render(ticker, period, docs, window, prev):
         p = prev.get(k, {})
         row = [str(i), "context" if d["context"] else TIER[d["folder"]], d["folder"], f"`{doc}`",
                ",".join(sorted(d["formats"])), d["period"], " ".join(sorted(d["flags"])),
-               p.get("use", ""), p.get("how", ""), p.get("why", "")]
+               *(([p.get("use", ""), p.get("how", ""), p.get("why", "")]) if p.get("use") else
+                 list(d.get("auto") or ("", "", "")))]
         lines.append("| " + " | ".join(row) + " |")
     gone = [k for k in prev if k not in docs]
     if gone:

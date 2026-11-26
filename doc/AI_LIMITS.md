@@ -31,7 +31,7 @@
 
 | ระดับ | กลไก | AI ข้ามได้ไหม | ตัวอย่างในโปรเจกต์นี้ |
 |---|---|---|---|
-| 1 (แข็งสุด) | ด่านในสคริปต์ | ไม่ได้ | `preflight.py`, `source_ledger.py --check`, `check_workbook.py`, (phase 2) ด่าน FISCAL |
+| 1 (แข็งสุด) | ด่านในสคริปต์ | ไม่ได้ | `preflight.py`, `source_ledger.py --check`, `check_workbook.py`, ด่าน FISCAL (preflight ข้อ 11) |
 | 2 | Hook ของ Claude Code | ไม่ได้ ถ้า matcher จับถึง | `.claude\settings.json`: บล็อก Write/Edit ลง (ก) memory ส่วนตัวของ Claude (ข) `reports\<T>\waivers.md` (ค) `D:\data_lake\...\filings\` และ `transcripts\` — ไม่ครอบคลุมการเขียนผ่าน Bash |
 | 3 | ข้อความที่โหลดอัตโนมัติ | ได้ แต่ยาก | `AGENTS.md`, `memory.md` |
 | 4 (อ่อนสุด) | ข้อความที่ AI ต้องจำเอง | ได้ง่าย | SKILL.md, references |
@@ -50,7 +50,7 @@
 
 | # | ชื่อ | จุดตรวจ | สถานะใน js_th_factory |
 |---|---|---|---|
-| 1 | STALE | ชุดข้อมูลทุกชุดมีงวดล่าสุด = งวดเอกสารล่าสุด | inherited — ต้องเปลี่ยนเป็นงวดตามรอบบัญชี (phase 2) |
+| 1 | STALE | ชุดข้อมูลทุกชุดมีงวดล่าสุด = งวดเอกสารล่าสุด | inherited — เทียบด้วยป้าย PERIOD ของบริษัท; ตรวจคีย์งวดของ extractor อีกครั้งใน phase 3 |
 | 2 | MISSING | แถวว่างทุกงวดแต่เอกสารมีคำค้น | inherited — คำค้นต้องเป็นของโรงงาน (phase 3) |
 | 3 | PRICE | ราคาไม่เก่ากว่า factsheet; ราคาใน narrative ตรงตาราง | inherited |
 | 4 | VALUATION | ตรรกะตารางมูลค่า | inherited |
@@ -58,9 +58,9 @@
 | 6 | WORK<PUB | ไฟล์ work เก่าทับฉบับ reports | inherited |
 | 7 | LEDGER | `source_ledger --check` ต้อง OK | inherited |
 | 8 | ORIGIN | ทุกไฟล์ใน reports มาจากสคริปต์ที่รู้จัก | inherited |
-| 9 | CHARS | ไม่มีอักขระควบคุมในไฟล์ข้อมูลของหุ้น | inherited |
+| 9 | CHARS | ไม่มีอักขระควบคุมในไฟล์ข้อมูลของหุ้น + `AGENTS.md`, `memory.md` (นับ TAB ด้วย, L11) | inherited + ขยาย phase 2 |
 | 10 | GURU | ไฟล์ guru ใน lake = ใน work | inherited |
-| 11 | FISCAL | วันที่หน้าชื่อ FS และ PERIOD ตรงกับหัวงบและรอบบัญชี (L14) | **ใหม่ — phase 2** |
+| 11 | FISCAL | วันที่หน้าชื่อ FS และ PERIOD ตรงกับหัวงบและรอบบัญชี (L14) | **ใหม่ — phase 2 เสร็จ** (`fiscal.header_end`: วันที่ที่พบบ่อยที่สุด, L15) |
 
 ผลรันต่อหุ้นอยู่ที่ `reports\<T>\preflight_<Q>.md`
 

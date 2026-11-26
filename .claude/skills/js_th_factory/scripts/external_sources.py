@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import quarter_sources as QS  # noqa: E402
 from tiers import KIND  # noqa: E402
+import fiscal  # noqa: E402  (quarter end from the stock's fiscal year - memory.md L12 factory note)
 
 DATE_RX = re.compile(r"^(\d{4}-\d{2}-\d{2})_")
 TEXT_EXT = {".txt", ".md"}
@@ -26,8 +27,9 @@ TRUSTED = Path(r"D:\.AI\mydata_bot\config\thaivi_trusted_authors.txt")
 TIER = {k: KIND[k] for k in ("broker", "guru", "thaivi", "cv")}     # tiers.py: cv T2, the rest T3
 
 
-def quarter_end(ce, q):
-    return date(ce, 3 * q, (31, 30, 30, 31)[q - 1])
+def quarter_end(ce, q, ticker=""):
+    """end of fiscal quarter Q<q>-<ce+543> of the stock (fiscal.py; TMW Q2-2569 = 2026-09-30). ce = BE label - 543."""
+    return fiscal.quarter_window(ticker, q, ce + 543)[1]
 
 
 def _d(name):
@@ -72,7 +74,7 @@ def _pick(stem, names):
 
 def scan(lake_tdir, ce, q, today=None, trusted=None):
     t = Path(lake_tdir)
-    qe, today = quarter_end(ce, q), today or date.today()
+    qe, today = quarter_end(ce, q, t.name.upper()), today or date.today()   # lake folder name = ticker
     trusted = trusted_authors() if trusted is None else trusted
     ok = lambda d: d is not None and qe < d <= today
     items = []

@@ -130,7 +130,7 @@ def main_file(doc):
 
 def is_english(doc):
     t = text_of(doc)
-    if doc["sub"].lower() in ("en", "eng", "english"):
+    if la.EN_SUFFIX.search(doc["sub"] or ""):
         return True
     return bool(t) and la.is_english({"sub": doc["sub"], "path": t})
 
@@ -143,6 +143,25 @@ def periods_for(qt, kind):
 
 
 # ------------------------------------------------------------------ detection
+def pick_fs(cands, sub):
+    """one FS part (statements / notes / auditor-report): Thai first (AGENTS.md), then highest _vN, then latest date.
+    English twins (<sub>_en, or text < 20% Thai) are used only when no Thai file covers the part. -> (doc|None, log)"""
+    log = []
+    if not cands:
+        return None, log
+    eng = [d for d in cands if is_english(d)]
+    thai = [d for d in cands if d not in eng]
+    pool = thai or eng
+    best = max(pool, key=lambda d: (d["ver"], d["date"]))
+    for d in eng:
+        if thai:
+            log.append("ข้าม %s: ฉบับภาษาอังกฤษ (มีฉบับไทย)" % main_file(d).name)
+    if best in eng:
+        log.append("ใช้ %s: ฉบับภาษาอังกฤษ เพราะไม่มีฉบับไทยของ FS %s งวดนี้" % (main_file(best).name, sub))
+    best["lang"] = "en" if best in eng else "th"
+    return best, log
+
+
 def pick_mda(cands):
     """lake_adapter rule. -> (chosen doc or None, log lines)."""
     log = []
@@ -153,7 +172,7 @@ def pick_mda(cands):
     pool = thai or eng
     for d in eng:
         if thai:
-            why = "subtype en" if d["sub"].lower() in ("en", "eng", "english") else "เนื้อหาภาษาไทย < 20%"
+            why = "subtype en" if la.EN_SUFFIX.search(d["sub"] or "") else "เนื้อหาภาษาไทย < 20%"
             log.append("ข้าม %s: ฉบับภาษาอังกฤษ (%s) เพราะมีฉบับไทยในงวดเดียวกัน" % (main_file(d).name, why))
     best = max(pool, key=lambda d: (d["ver"], d["date"]))
     for d in pool:
@@ -200,13 +219,13 @@ def detect(ticker, quarter, lake=None, index_path=None):
 
     src = {}
     # FS
-    fs = {}
+    fs, fs_log = {}, []
     for sub in ("statements", "notes", "auditor-report"):
-        c = of("FS", sub, "filings")
-        fs[sub] = max(c, key=lambda d: (d["ver"], d["date"])) if c else None
+        fs[sub], lg = pick_fs(of("FS", lambda x, s=sub: la.thai_sub(x) == s, "filings"), sub)
+        fs_log += lg
     need = [s for s in ("statements", "notes") if not fs[s]]
     src["fs"] = {"label": "งบการเงิน (FS + หมายเหตุ)", "tier": "T1", "found": not need,
-                 "docs": [d for d in fs.values() if d], "missing_parts": need, "log": []}
+                 "docs": [d for d in fs.values() if d], "missing_parts": need, "log": fs_log}
     # MD&A
     mda, log = pick_mda(of("MDA", None, "filings"))
     src["mda"] = {"label": "MD&A", "tier": "T1", "found": mda is not None, "docs": [mda] if mda else [],
@@ -276,6 +295,11 @@ def banner_md(res):
             if d["flags"]:
                 notes.append("%s: %s" % (d["sub"] or d["type"], ", ".join(sorted(d["flags"]))))
         w.append("| %s | %s | %s | %s | %s |" % (s["label"], s["tier"], st, files, "; ".join(notes) or ""))
+    if S["fs"].get("log"):
+        w.append("")
+        w.append("**การเลือกงบการเงิน (ไทยก่อนอังกฤษ):**")
+        for line in S["fs"]["log"]:
+            w.append("- " + line)
     if S["mda"]["log"]:
         w.append("")
         w.append("**การเลือก MD&A:**")

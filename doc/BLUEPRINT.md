@@ -24,7 +24,7 @@
 |---|---|---|
 | S0 | `lake_adapter.py` สร้าง work; `source_ledger.py` รายการแหล่งข้อมูล | ledger แสดงเจ้าของก่อนเขียน; ฉบับอังกฤษที่มีฉบับไทย = ข้าม |
 | S1 | `extract_financials` → `build_finance_sheet` (10 แท็บ) | `check_workbook.py` CLEAN |
-| S2 | `deepdive.py data` → digest | `preflight.py <T> <Q>` (+ FISCAL, phase 2) — FAIL = หยุดถามเจ้าของ; ปลดได้ทางเดียว `reports\<T>\waivers.md` ที่เจ้าของเขียน |
+| S2 | `deepdive.py data` → digest | `preflight.py <T> <Q>` (+ ข้อ 11 FISCAL) — FAIL = หยุดถามเจ้าของ; ปลดได้ทางเดียว `reports\<T>\waivers.md` ที่เจ้าของเขียน |
 | S3 | NotebookLM Q&A (`nlm_ask.py`, `question_bank_factory.md`) → `nlm_qa.md` / `nlm_brief.md` | ตัวเลขที่ใช้ต้อง ✓ ใน lake |
 | S4 | guru DIGEST (cache) | — |
 | S5 | `build_facts.py` → FACTS.md | — |
@@ -33,7 +33,7 @@
 | S8 | gates: critic + omission | แก้ 1 รอบ |
 | S9 | `thesis.md` | เจ้าของอนุมัติทุกการเปลี่ยน |
 
-**Mode 1 (annual)** รันเมื่อเริ่มติดตามหุ้น หรือปีละครั้งหลัง One-Report ของปีบัญชีนั้นออก — วันเปิดรอบคำนวณจากเดือนปิดงบของหุ้น (TMW ปิด มี.ค., One-Report ออกปลาย มิ.ย.) ไม่ใช่ 1 พ.ค. ตายตัว (phase 2)
+**Mode 1 (annual)** รันเมื่อเริ่มติดตามหุ้น หรือปีละครั้งหลัง One-Report ของปีบัญชีนั้นออก — วันเปิดรอบคำนวณจากเดือนปิดงบของหุ้น (TMW ปิด มี.ค., One-Report ออกปลาย มิ.ย.) ไม่ใช่ 1 พ.ค. ตายตัว (`fiscal.annual_open`: วันที่ 1 ของเดือนที่ 5 หลังปิดงบ → ธ.ค. = 1 พ.ค., TMW มี.ค. = 1 ส.ค.)
 **Mode 2 (quarterly)** ทุกไตรมาส: FS/MD&A ขาด = STOP; Oppday ขาด = FLAG; ไตรมาส 4 = FY − 9M (TMW ไม่มี MD&A Q4 แยก)
 
 ## 3. ความรู้อยู่ที่ไหน (1 เรื่อง = 1 บ้าน)
@@ -68,7 +68,7 @@
 |---|---|---|
 | 0 Lake | bot แก้งวด FS ของ TMW ตามหัวงบ, `.txt` คู่, ฉบับไทย, MD&A ซ้ำ | เสร็จ (ตรวจ 26 พ.ย. 2569: 20 งวดตรงหัวงบ, RJH/VIH ไม่ถูกแตะ) |
 | 1 โครงโปรเจกต์ | git, AGENTS/CLAUDE/memory, doc, hook, fork skill | เสร็จ 26 พ.ย. 2569 |
-| 2 ส่วนกลาง | `fiscal.py` + tests; ต่อเข้า source_ledger / external_sources / quarter_sources / js_report / notes_q / preflight (+FISCAL); กติกาไทยก่อนอังกฤษสำหรับ FS | รอ |
+| 2 ส่วนกลาง | `fiscal.py` + tests; ต่อเข้า source_ledger / external_sources / quarter_sources / js_report / notes_q / preflight (+FISCAL); กติกาไทยก่อนอังกฤษสำหรับ FS | เสร็จ 26 พ.ย. 2569 (123 tests ผ่าน; ยังไม่ commit) — quarter_sources/preflight เทียบงวดด้วยป้าย PERIOD (เรียงถูกภายในหุ้นเดียว); STALE ต้องตรวจคีย์งวดของ extractor ใน phase 3 |
 | 3 S1 model | extract_financials (xls/doc เก่า, ไทย+อังกฤษ, nature_map), build_finance_sheet 10 แท็บ, สินค้าคงเหลือ RM/WIP/FG/NRV, core profit (ตัด FX), BOI | รอ |
 | 4 Mode 1 | factory_taxonomy, question_bank_factory, KPI โรงงาน, narrative, gates, thesis | รอ (ต้องได้หลัก 3 ข้อ + เกณฑ์ phase จากเจ้าของ) |
 | 5 Mode 2 | quarterly Q2 FY2569 ของ TMW | รอ |

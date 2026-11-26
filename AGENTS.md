@@ -41,7 +41,7 @@ Inside a ticker folder:
 - Year-end month per stock: `mydata_bot\config\fiscal_year_end.csv` (not listed = December). TMW = March.
 - PERIOD uses the company's own label = the BE year the fiscal year STARTS: TMW FY2568 = 1 Apr 2568 - 31 Mar 2569; Q1 = Apr-Jun.
 - File date prefix = period end read from the statement header (e.g. `2026-03-31_FS_FY-2568`); filing date lives in manifest `event_date`.
-- All period/date maths goes through the skill's `fiscal.py` (planned, phase 2); scripts never assume a December year end.
+- All period/date maths goes through the skill's `fiscal.py` (`.claude/skills/js_th_factory/scripts/fiscal.py`); scripts never assume a December year end.
 - Thai and English editions of the same FS or MD&A: use the Thai one; the ledger lists the English one as "ข้าม (มีฉบับไทย)".
 
 ## Naming standard
