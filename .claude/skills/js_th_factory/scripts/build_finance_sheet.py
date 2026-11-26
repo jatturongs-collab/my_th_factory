@@ -553,8 +553,8 @@ FACTORY_LABELS = {
     "sga_pct": "% SG&A ต่อรายได้จากการขาย",
     "nci": "หัก ส่วนของผู้มีส่วนได้เสียที่ไม่มีอำนาจควบคุม (ไม่มี: งบเดี่ยว)",
     "np_owners": "กำไรสุทธิ (Net Profit, งบเฉพาะกิจการ)",
-    "one_off": "หัก FX ที่ยังไม่เกิดขึ้น หลังภาษี + รายการพิเศษ (after tax)",
-    "core_np": "กำไรปกติ (Core Profit = NP − FX ยังไม่เกิดขึ้นหลังภาษี)",
+    "one_off": "หัก FX หลังภาษี + รายการพิเศษ (after tax; FX จาก MD&A เมื่อมี ไม่มีใช้งบกระแสเงินสด)",
+    "core_np": "กำไรปกติ (Core Profit = NP − FX หลังภาษี)",
     "inv": "สินค้าคงเหลือ (Inventories)",
     "eq_owners": "ส่วนของผู้ถือหุ้น (Shareholders' Equity)",
     "dio": "ระยะเวลาสินค้าคงคลัง (DIO, วัน)",
@@ -565,7 +565,11 @@ FACTORY_LABELS = {
 FACTORY_DROP = {"ecl", "ecl_pct", "eq_nci"}
 FACTORY_AFTER = {
     "ebitda_m": [{"id": "fx_unreal", "label": "กำไร(ขาดทุน)จากอัตราแลกเปลี่ยนที่ยังไม่เกิดขึ้น ก่อนภาษี (งบกระแสเงินสด)",
-                  "kind": "in", "key": "fx_unreal_pl", "lvl": 1}],
+                  "kind": "in", "key": "fx_unreal_pl", "lvl": 1},
+                 {"id": "fx_mda", "label": "กำไร(ขาดทุน)จากอัตราแลกเปลี่ยนรวม ก่อนภาษี (MD&A — เฉพาะงวดที่ระบุ)",
+                  "kind": "in", "key": "fx_mda", "lvl": 1},
+                 {"id": "fx_core", "label": "FX ที่ตัดออกจากกำไรปกติ ก่อนภาษี (MD&A เมื่อมี ไม่มีใช้งบกระแสเงินสด)",
+                  "kind": "in", "key": "fx_core_pl", "lvl": 1}],
     "dio": [{"id": "dpo", "label": "ระยะเวลาจ่ายชำระเจ้าหนี้ (DPO, วัน)", "kind": "f", "fmt": "days", "lvl": 1, "style": "ratio",
              "f": "IFERROR([payables]/([cogs]*{ann})*365,\"\")"},
             {"id": "ccc", "label": "วงจรเงินสด (Cash Cycle = DSO + DIO − DPO, วัน)", "kind": "f", "fmt": "days", "lvl": 1, "style": "ratio",

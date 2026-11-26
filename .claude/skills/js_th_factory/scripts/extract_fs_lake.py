@@ -22,7 +22,7 @@ Rules
   - Original filing (current column) beats a comparative; a different comparative value is flagged RESTATED?.
   - Quarter flows: 3M as filed; otherwise derived (Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = FY - 9M), src says so.
   - Single-entity companies (TMW: company-only statements) are written as entity C (owner 26 Nov 2569).
-  - core_np = np - unrealised FX gain (cash-flow adjustment) x (1 - ETR) (owner 26 Nov 2569; realised FX undisclosed).
+  - core_np = np - FX gain x (1 - ETR): MD&A FX level when stated (mda_fx.py), else cash-flow unrealised FX (owner 26 Nov 2569).
 Output schema = extract_financials.py ("C|<key>|<period>": {v, src}), plus "fiscal" and "tieout".
 """
 import argparse, json, re, sys
@@ -301,7 +301,7 @@ class Extractor:
         """3M flows missing -> from YTD: Q1 = 3M, Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = FY - 9M."""
         keys = {k.split("|")[1] for k in self.facts}
         years = {int(re.search(r"(\d{4})", k.split("|")[2]).group(1)) for k in self.facts}
-        flow_keys = [k for k in keys if any(k == kk for st in FLOW for kk, _ in LABELS[st]) or re.fullmatch(r"seg\d+_(rev|gp)", k)]
+        flow_keys = [k for k in keys if any(k == kk for st in FLOW for kk, _ in LABELS[st]) or re.fullmatch(r"seg\d+_(rev|gp)|fx_mda", k)]
         for key in flow_keys:
             if key == "eps":
                 continue
@@ -330,17 +330,18 @@ class Extractor:
                     self.facts[q4] = {"v": v["v"], "rank": v["rank"], "src": v["src"]}
 
     def core_profit(self):
-        """core_np = np - unrealised FX gain x (1 - ETR)  (owner 26 Nov 2569: FX after tax; TMW discloses only the
-        unrealised part, in the cash-flow adjustments, so that is all that is removed - realised FX stays in core).
-        CF adjustment sign: a gain is deducted, so P&L gain = -cf_fx_unreal. No FX line in a period's cash flow = 0.
-        ETR = -tax / pbt of the same period; pbt <= 0 -> no tax effect (flagged)."""
+        """core_np = np - FX gain x (1 - ETR)  (owner 26 Nov 2569: FX after tax).
+        FX source per period (owner 26 Nov 2569, 2nd decision): the MD&A FX level when the MD&A states one
+        (fx_mda, mda_fx.py - realised + unrealised), otherwise the unrealised FX line of the cash flow
+        (CF adjustment sign: a gain is deducted, so P&L gain = -cf_fx_unreal; no FX line = 0).
+        fx_core_pl = the FX actually removed. ETR = -tax / pbt of the same period; pbt <= 0 -> no tax effect (flagged)."""
         for k, v in list(self.facts.items()):
             e, key, p = k.split("|")
             if key != "np":
                 continue
             g = lambda x: self.facts.get("%s|%s|%s" % (e, x, p))
-            pbt, tax, fx, cfo = g("pbt"), g("tax"), g("cf_fx_unreal"), g("cfo")
-            if pbt is None or tax is None or (fx is None and cfo is None):
+            pbt, tax, fx, cfo, mda = g("pbt"), g("tax"), g("cf_fx_unreal"), g("cfo"), g("fx_mda")
+            if pbt is None or tax is None or (fx is None and cfo is None and mda is None):
                 continue
             fx_pl = -fx["v"] if fx else 0.0
             if pbt["v"] > 0:
@@ -349,10 +350,32 @@ class Extractor:
                 etr = 0.0
                 self.flags.append("CORE %s: PBT <= 0, FX taken without tax effect" % p)
             fx_src = fx["src"] if fx else "no unrealised FX line in the cash flow (= 0)"
-            self.facts["%s|fx_unreal_pl|%s" % (e, p)] = {"v": fx_pl, "rank": 2, "src": "derived: -cf_fx_unreal (%s)" % fx_src}
+            if fx is not None or cfo is not None:
+                self.facts["%s|fx_unreal_pl|%s" % (e, p)] = {"v": fx_pl, "rank": 2, "src": "derived: -cf_fx_unreal (%s)" % fx_src}
+            if mda is not None:
+                used, how = mda["v"], "MD&A FX (realised + unrealised): " + mda["src"]
+            else:
+                used, how = fx_pl, "cash-flow unrealised FX (no MD&A level for this period): " + fx_src
+            self.facts["%s|fx_core_pl|%s" % (e, p)] = {"v": used, "rank": 2, "src": "derived: " + how}
             self.facts["%s|core_np|%s" % (e, p)] = {
-                "v": v["v"] - fx_pl * (1 - etr), "rank": 2,
-                "src": "derived: np - fx_unreal_pl x (1 - ETR %.4f); ETR = -tax/pbt; realised FX not disclosed (in admin expenses)" % etr}
+                "v": v["v"] - used * (1 - etr), "rank": 2,
+                "src": "derived: np - fx_core_pl x (1 - ETR %.4f); ETR = -tax/pbt; FX from %s" % (
+                    etr, "MD&A" if mda is not None else "cash flow (unrealised only)")}
+
+    def core_fx_mixed(self):
+        """flag fiscal years whose quarters and year-to-date use different FX sources (MD&A vs cash flow):
+        then core profit of the quarters does not add up to the YTD / FY core profit"""
+        ys = {int(m.group(1)) for k in self.facts for m in [re.search(r"\|fx_core_pl\|(?:FY|[369]M)?(\d{4})", k)] if m}
+        for y in sorted(ys):
+            q = [self.facts.get("C|fx_core_pl|%dQ%d" % (y, n)) for n in (1, 2, 3, 4)]
+            for lab, n in (("6M", 2), ("9M", 3), ("FY", 4)):
+                tot = self.facts.get("C|fx_core_pl|%s%d" % (lab, y))
+                if tot is None or any(x is None for x in q[:n]):
+                    continue
+                s = sum(x["v"] for x in q[:n])
+                if abs(s - tot["v"]) > 0.01:
+                    self.flags.append("CORE FX mixed sources %s%d: quarters sum %.2f vs %s %.2f (MD&A level in some periods only)"
+                                      % (lab, y, s, lab, tot["v"]))
 
     def single_entity_owners(self):
         """no NCI line in a company-only filing: np_owners = np (downstream scripts read np_owners)"""
@@ -415,9 +438,12 @@ def extract(ticker, lake_tdir, table=None, notes=True):
     if notes:
         import fs_notes_factory as N                  # phase 3b: inventory, nature, segments, BOI (tied to the statements)
         ex.notes, ex.notes_files = N.run(ex, lake_tdir, table)
+        import mda_fx                                  # MD&A FX levels for core profit (owner 26 Nov 2569)
+        ex.mda_fx = mda_fx.run(ex, lake_tdir)
     ex.derive_quarters()
     ex.single_entity_owners()
     ex.core_profit()
+    ex.core_fx_mixed()
     ex.balance_q4()
     return ex, files
 

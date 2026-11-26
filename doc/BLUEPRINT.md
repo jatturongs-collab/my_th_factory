@@ -69,15 +69,15 @@
 | 0 Lake | bot แก้งวด FS ของ TMW ตามหัวงบ, `.txt` คู่, ฉบับไทย, MD&A ซ้ำ | เสร็จ (ตรวจ 26 พ.ย. 2569: 20 งวดตรงหัวงบ, RJH/VIH ไม่ถูกแตะ) |
 | 1 โครงโปรเจกต์ | git, AGENTS/CLAUDE/memory, doc, hook, fork skill | เสร็จ 26 พ.ย. 2569 |
 | 2 ส่วนกลาง | `fiscal.py` + tests; ต่อเข้า source_ledger / external_sources / quarter_sources / js_report / notes_q / preflight (+FISCAL); กติกาไทยก่อนอังกฤษสำหรับ FS | เสร็จ 26 พ.ย. 2569 (123 tests ผ่าน; ยังไม่ commit) — quarter_sources/preflight เทียบงวดด้วยป้าย PERIOD (เรียงถูกภายในหุ้นเดียว); STALE ต้องตรวจคีย์งวดของ extractor ใน phase 3 |
-| 3 S1 model | 3a `extract_fs_lake.py` (lake FS .txt ทีละงวด, คีย์ตามป้ายบริษัท, tie-out ทุกงวด) · 3b `fs_notes_factory.py` (สินค้าคงเหลือ RM/WIP/FG/NRV, ค่าใช้จ่ายตามลักษณะ, ส่วนงาน, BOI, core profit = NP − FX ยังไม่เกิดขึ้นหลังภาษี) · 3c build_finance_sheet โหมดโรงงาน (งบเดี่ยว, หัวคอลัมน์ FY2568 (เม.ย.68–มี.ค.69)) | เสร็จ 26 พ.ย. 2569 (3a+3b+3c, ยังไม่ commit): TMW v1 workbook 8 ชีต `check_workbook` CLEAN; ประเมินมูลค่ารอเจ้าของอนุมัติ `TMW_assumptions.json` (L20) |
+| 3 S1 model | 3a `extract_fs_lake.py` (lake FS .txt ทีละงวด, คีย์ตามป้ายบริษัท, tie-out ทุกงวด) · 3b `fs_notes_factory.py` (สินค้าคงเหลือ RM/WIP/FG/NRV, ค่าใช้จ่ายตามลักษณะ, ส่วนงาน, BOI, core profit = NP − FX หลังภาษี: FX จาก MD&A เมื่อระบุยอด (`mda_fx.py`) ไม่มีใช้ FX ยังไม่เกิดขึ้นจากงบกระแสเงินสด) · 3c build_finance_sheet โหมดโรงงาน (งบเดี่ยว, หัวคอลัมน์ FY2568 (เม.ย.68–มี.ค.69)) | เสร็จ 26 พ.ย. 2569 (3a+3b+3c, ยังไม่ commit): TMW v1 workbook 8 ชีต `check_workbook` CLEAN; ประเมินมูลค่ารอเจ้าของอนุมัติ `TMW_assumptions.json` (L20) |
 | 4 Mode 1 | factory_taxonomy, question_bank_factory, KPI โรงงาน, narrative, gates, thesis | รอ (ต้องได้หลัก 3 ข้อ + เกณฑ์ phase จากเจ้าของ) |
 | 5 Mode 2 | quarterly Q2 FY2569 ของ TMW | รอ |
 | 6 Retro | เลื่อนชั้นบทเรียน; ตัดสิน fork vs ส่วนกลาง | รอ |
 
 ## 6. งานค้างเฉพาะหุ้น
 
-- **TMW S3 (NotebookLM):** เจ้าของเตรียมชุดคำถาม 10 ข้อจาก ThaiVI (ohm150: ส่วนแบ่งโครงกล้องแมกนีเซียม 80%, capex & BOI, GPM พลาสติก, รายงาน IFA ต่อสัญญา Technical Fee 5 ปี, S-curve แมกนีเซียมยานยนต์ 2026) ที่ `C:\ai\data\fetch_thaivi\TMW\PROMPT_claude_to_nlm_TMW.md`
-  - อ่านตอนเข้า S3 และใช้ทั้ง 10 ข้อตรวจกับ lake และ notebook `TMW` (เจ้าของสั่ง 26 พ.ย. 2569)
-  - ไฟล์อยู่นอก lake (`C:\ai`) → ต้องขึ้นใน `_LAKE_GAP.md` / ledger; ประเด็นเป็น Tier 3 (ThaiVI) = คำถามและเบาะแสเท่านั้น ตัวเลขที่ได้ต้องยืนยันด้วย Tier 1/2
+- **TMW S3 (NotebookLM):** เจ้าของเตรียมชุดคำถาม 10 ข้อจาก ThaiVI (ohm150: ส่วนแบ่งโครงกล้องแมกนีเซียม 80%, capex & BOI, GPM พลาสติก, รายงาน IFA ต่อสัญญา Technical Fee 5 ปี, S-curve แมกนีเซียมยานยนต์ 2026) ที่ `reports\TMW\TMW_nlm_questions.md` (เจ้าของสั่ง 26 พ.ย. 2569: ย้ายจาก `C:\ai\data\fetch_thaivi\TMW\PROMPT_claude_to_nlm_TMW.md` → `work\TMW\fetch_thaivi\` → `reports\TMW\`; เพิ่มข้อ 11–15 เรื่องกล้อง/ลูกค้า/U-rate/ต้นทุนแมกนีเซียม + ตาราง key metrics จาก guru ohm150)
+  - S3: `nlm_questions.py TMW` → `reports\TMW\questions_vN.json` → `nlm_ask.py TMW <json>` (ทำแล้ว: `questions_v1.json` 15 ข้อ ยังไม่ได้ถาม)
+  - ชุดคำถามเป็นแผนงานของเจ้าของ ไม่ใช่เอกสารต้นฉบับ จึงอยู่ใน `reports\` ไม่ใช่ lake; ประเด็นเป็น Tier 3 (ThaiVI) = คำถามและเบาะแสเท่านั้น ตัวเลขที่ได้ต้องยืนยันด้วย Tier 1/2
 - **TMW:** ไม่มี Oppday / transcript ใน lake — ข้อมูลกำลังผลิต (D4) มีเท่าที่ One-Report และ MD&A เปิดเผย
 - **TOG, TRT:** transcript Oppday อยู่ใน seed ยังไม่เข้า lake; **HTECH:** FS รายไตรมาสอยู่ใน seed; **TRT:** ยังไม่มีโฟลเดอร์ใน lake
