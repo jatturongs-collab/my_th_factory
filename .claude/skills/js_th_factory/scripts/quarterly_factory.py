@@ -246,6 +246,8 @@ def build(ticker, quarter, sdir=None):
     main_seg = "seg2" if "seg2" in (fin.get("segments") or {}) else None
     pk["seasonality"] = seasonality(F_, qt, main_seg) if main_seg else []
     pk["balance"] = balance(F_, P)
+    import segment_history as SH                     # §4b product mix / GPM mix by fiscal year (owner 26 Nov 2569)
+    pk["history"] = SH.history(fin, ticker)
     integ = integrity(fin, P, qt)
     for f_ in src.get("flags") or []:
         flag(integ, "OPPDAY", "warn", f_)
@@ -258,6 +260,9 @@ def build(ticker, quarter, sdir=None):
     # ratios kept under keys the generic number check does not know -> listed once as percentages (check traces them)
     vals = [r[k] for r in pk["mix"]["rows"] for k in r if (k.startswith("gpm_") or k in ("share", "gp_share")) and isinstance(r[k], float)]
     vals += [s["share"] for s in pk["seasonality"]]
+    for c in (pk.get("history") or {}).get("cols") or []:
+        vals += [x for x in (c["gpm"], c["npm"]) if x is not None]
+        vals += [sv[k] for sv in c["seg"].values() for k in ("gpm", "share", "gp_share") if sv.get(k) is not None]
     vals += [r[k] for r in ((pk["leading"] or {}).get("backtest") or []) for k in ("cipa_yoy_f", "seg_yoy_f") if r.get(k) is not None]
     pk["pct_values"] = {"kind": "pct", "values": vals}
     if any(x["level"] == "stop" for x in integ):
@@ -373,6 +378,11 @@ def build_md(pk, nar):
         L += ["**ฤดูกาล (สัดส่วนไตรมาส %d ต่อรายได้ทั้งปีของส่วนงานหลัก)**: " % pk["quarter"]["q"] +
               " · ".join("%s %s" % (fiscal.display(T, s["fy"]), p1(s["share"], False)) for s in pk["seasonality"]), ""]
     L += ["- " + _it(x) for x in _items(nar.get("segment_notes") or nar.get("mix_notes"))] + [""]
+    if pk.get("history"):
+        import segment_history as SH
+        L += ["### 4b. product mix และ GPM mix รายปีบัญชี", "", SH.table_md(pk["history"]), "",
+              "*ที่มา: หมายเหตุข้อมูลทางการเงินจำแนกตามส่วนงาน + งบกำไรขาดทุน (Tier 1); NPM = กำไรสุทธิ / รายได้จากการขาย; "
+              "ปีก่อน FY2563 ไม่อยู่ใน lake จึงไม่แสดง*", "", CHART_MARK, ""]
     # §5
     b, c = pk["balance"]["bs"], pk["balance"]["cf"]
     L += ["## 5. เงินสด สินค้าคงเหลือ และเงินทุนหมุนเวียน", "", "| รายการ | %s | %s | %s |" % (Lb["cur"], Lb["fy_prev"], Lb["py"]), "|---|---:|---:|---:|"]
@@ -430,6 +440,18 @@ def build_md(pk, nar):
         L += ["ไม่มีเอกสารภายนอกหลังสิ้นงวด", ""]
     L += ["---", "ป้ายแหล่ง: Tier 1 = งบ หมายเหตุ MD&A One Report · Tier 2 = Oppday / AGM / company visit · Tier 3 = CIPA, guru, ThaiVI, โบรกเกอร์ (เบาะแสเท่านั้น)"]
     return "\n".join(L) + "\n"
+
+
+CHART_MARK = "⟦chart:segment-history⟧"
+
+
+def finish(md, html, pk):
+    """swap the chart marker: the SVG into the html, a pointer into the md (the md stays plain text)"""
+    if not pk.get("history"):
+        return md.replace(CHART_MARK, ""), html.replace("<p>%s</p>" % CHART_MARK, "")
+    import segment_history as SH
+    return (md.replace(CHART_MARK, "*(กราฟ A รายได้ · B กำไรขั้นต้น · C GPM แยกส่วนงาน อยู่ในไฟล์ .html ฉบับเดียวกัน)*"),
+            html.replace("<p>%s</p>" % CHART_MARK, SH.svg(pk["history"], pk["ticker"])))
 
 
 def check_extra(pk, nar):

@@ -696,8 +696,11 @@ def cmd_render(a):
     mdp, hp = out / ("%s-v%d.md" % (stem, v)), out / ("%s-v%d.html" % (stem, v))
     if mdp.exists() or hp.exists():
         sys.exit("STOP: %s exists — never overwrite a version" % mdp.name)
+    html = R.md_to_html(md, "%s %s" % (T, per))
+    if pk.get("model") == "factory":
+        md, html = __import__("quarterly_factory").finish(md, html, pk)
     mdp.write_text(md, encoding="utf-8")
-    hp.write_text(R.md_to_html(md, "%s %s" % (T, per)), encoding="utf-8")
+    hp.write_text(html, encoding="utf-8")
     print("preflight (quarterly subset) PASS · narrative %s" % ("AUTO placeholders" if nar.get("_auto") else "CLEAN"))
     print("-> %s\n-> %s" % (mdp, hp))
     return 0
