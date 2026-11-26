@@ -1,14 +1,15 @@
 ---
 name: js_th_factory
-description: WORK IN PROGRESS (phase 2 of 6, forked 26 Nov 2569 - do not run for reports yet). Deep-dive of a SET/mai-listed Thai factory or manufacturing stock (TMW, UTP, TOG, HTECH, TRT ...) from the data lake - 10-tab model, K. Pop five-phase annual deep-dive (S0-S9) and quarterly update, with operating-leverage analysis, non-calendar fiscal years, every number sourced. Thai factory stocks only.
+description: WORK IN PROGRESS (phase 3 of 6, forked 26 Nov 2569 - do not run for reports yet). Deep-dive of a SET/mai-listed Thai factory or manufacturing stock (TMW, UTP, TOG, HTECH, TRT ...) from the data lake - 10-tab model, K. Pop five-phase annual deep-dive (S0-S9) and quarterly update, with operating-leverage analysis, non-calendar fiscal years, every number sourced. Thai factory stocks only.
 ---
 
 # js_th_factory (SET/mai factory stocks) - WORK IN PROGRESS
 
 > **Status 26 Nov 2569: phase 2 done** (`scripts/fiscal.py` = every period/date; preflight 11 FISCAL; CHARS also checks
 > AGENTS.md + memory.md; ledger / external_sources / js_report / notes_q / quarter_sources use the stock's fiscal year;
-> FS Thai before English incl. `<sub>_en`). Everything else below is still the hospital text and logic (SSO, beds,
-> OPD/IPD). Do not run it on a factory stock for reports until phase 3 (S1 model) is done.
+> FS Thai before English incl. `<sub>_en`). **Phase 3 done** (S1 model: `extract_fs_lake.py`, `fs_notes_factory.py`,
+> `build_finance_sheet.py` factory mode). Everything else below (S2-S9 text, deepdive, quarterly narrative) is still the
+> hospital text and logic (SSO, beds, OPD/IPD). Do not run reports on a factory stock until phase 4-5.
 > Plan and phase status: `D:\.AI\my_project\my_th_factory\doc\BLUEPRINT.md` §5.
 
 Forked from `D:\.AI\my_project\my_th_hospital\.claude\skills\js_th_hospital\` (26 Nov 2569).
@@ -39,7 +40,7 @@ Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `pyth
 | Stage | Do | Tokens |
 |---|---|---|
 | S0 | `lake_adapter.py <T>` - build/refresh `work\<T>\` (lake FS + MD&A + One Report + gurus over the Thstock seed; `lake_gap.py` writes `work\<T>\_LAKE_GAP.md` = what still came from outside the lake). Then `source_ledger.py <T> <latest Q>` -> `reports\<T>\sources_used_<Q>.md`: show the owner the list, flags and the Lake gaps section before writing; never search other folders for a gap - the owner fixes the fetch chain (read project `memory.md` first) | 0 |
-| S1 | Only if the workbook is needed or stale: `extract_financials.py`, `build_finance_sheet.py`, `check_workbook.py` until CLEAN (`references/workflow_finance_sheet.md`) | 0 |
+| S1 | Only if the workbook is needed or stale: `extract_fs_lake.py <T>` (factory: lake FS statements + notes, company period keys, tie-out must say 0 failed; replaces `extract_financials.py`), `build_finance_sheet.py build -f <W>\report\<T>_financials.json -a <W>\report\<T>_assumptions.json -o <W>\report` (factory mode when the financials come from `extract_fs_lake.py`: single entity, Segments / Inventory / Nature tabs, headers 'FY2568 (เม.ย.68–มี.ค.69)', CAPEX = cash paid only, no fair value until `valuation.approved` - memory.md L19/L20; `init --set-factsheet <lake>\references\*_FACTSHEET_set-data.json` drafts market data only), `check_workbook.py` until CLEAN (`references/workflow_finance_sheet.md`) | 0 |
 | S2 | `deepdive.py data --stock-dir "$W" --ticker <T>` -> read the digest (about 4k tokens). Note ROOTS and INCOMPLETE INPUTS lines. Then `preflight.py <T> <Q>` (11 checks for this ticker only: STALE, MISSING, PRICE (incl. prices quoted in the narrative), VALUATION, THESIS, WORK<PUB, LEDGER, ORIGIN, CHARS, GURU, FISCAL; result also in `reports\<T>\preflight_<Q>.md`). FAIL -> stop, show the owner the table, fix the data or the owner writes `reports\<T>\waivers.md` (the AI never writes it; a hook blocks it). `render` and `deepdive_workbook.py` run the same gate and refuse on FAIL | low |
 | S3 | **NotebookLM Q&A** with `references/question_bank_hospital.md` -> `reports\<T>\nlm_qa.md`. Ask only what the digest lacks; max 3 in flight. **Do not read One Report / MD&A / Oppday files whole**; open a cited page only to verify a number that drives a conclusion | medium |
 | S4 | `guru_digest.py <T>` -> for each guru marked NEW/STALE, read his files once, write `references\guru\<name>\DIGEST.md` (<= 60 lines, file:line, labelled opinion), then `--stamp <name>`. OK = read DIGEST only | 0 if cached |

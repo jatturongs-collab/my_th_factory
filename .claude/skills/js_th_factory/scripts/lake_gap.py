@@ -8,7 +8,8 @@ from the Thstock seed or from <AI_ROOT>\data\sector\Hospital\ is listed here, so
 can fix the fetch chain (mydata_bot) instead of the AI searching other places.
 
 Kinds compared (by period or by paper id, not by file name):
-  fs        Thstock set\fs3\FS3_Year<BE>_Annual          vs lake filings\*_FS_FY-<BE>_*
+  fs        Thstock set\fs3\FS3_Year<BE>_Annual          vs lake filings\*_FS_FY-<label>_*  (SET folder year = BE year the
+            fiscal year ENDS; label from fiscal.py: TMW FS3_Year2569_Annual = 31 Mar 2569 = FY-2568, memory.md L14)
   mda       Thstock md\mda\MDA_<BE>_Q<q>.md               vs lake filings\*_MDA_Q<q>-<BE>* (FY = Q4)
   slides    Thstock set\oppday\oppday_<CE>_Q<q>_*.pdf     vs lake transcripts\*_Oppday_Q<q>-<BE>_slides.*
   transcript Thstock set\oppday_t\oppday_<CE>_Q<q>_*      vs lake transcripts\*_Oppday_Q<q>-<BE>[_transcript].(md|txt)
@@ -18,11 +19,13 @@ Kinds compared (by period or by paper id, not by file name):
   sector    <AI_ROOT>\data\sector\Hospital\*              vs lake etc\sectors\Hospital\*  (papers both ways; data files)
 Work products (report\*.json financials / assumptions) are not documents and are not listed.
 """
-import json, os, re, sys
-from datetime import datetime
+import calendar, json, os, re, sys
+from datetime import date, datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import fiscal  # noqa: E402
 CFG = json.loads(Path(r"D:\.AI\mydata_bot\config\config.json").read_text(encoding="utf-8"))
 JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
 LAKE, THSTOCK, WORK = Path(CFG["data_lake_dir"]), Path(CFG["thstock_dir"]), Path(JS["work_root"])
@@ -60,12 +63,19 @@ def lake_periods(lake):
     return out
 
 
+def fs3_label(ticker, end_be):
+    """SET annual folder year (BE year in which the fiscal year ends) -> company FY label (BE year it starts)"""
+    m = fiscal.fy_end_month(ticker)
+    end = date(end_be - 543, m, calendar.monthrange(end_be - 543, m)[1])
+    return fiscal.quarter_of(ticker, end)[1]
+
+
 def seed_periods(seed):
     out = {"fs": {}, "mda": {}, "slides": {}, "transcript": {}}
     for p in (seed / "set" / "fs3").glob("FS3_Year*_Annual") if (seed / "set" / "fs3").is_dir() else []:
         m = re.search(r"Year(25\d\d)", p.name)
         if m:
-            out["fs"][(int(m.group(1)), "FY")] = "set/fs3/" + p.name
+            out["fs"][(fs3_label(seed.name, int(m.group(1))), "FY")] = "set/fs3/" + p.name
     for p in _stems(seed / "md" / "mda", "MDA_*.md"):
         m = re.match(r"MDA_(25\d\d)_Q([1-4])", p.stem)
         if m:

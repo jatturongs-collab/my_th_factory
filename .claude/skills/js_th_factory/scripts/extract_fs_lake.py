@@ -1,0 +1,483 @@
+r"""extract_fs_lake.py - statement figures straight from the lake FS .txt files, one period per file (phase 3a).
+
+    python -X utf8 extract_fs_lake.py TMW                       # -> work\TMW\report\TMW_financials.json + coverage
+    python -X utf8 extract_fs_lake.py TMW --dump-labels          # rows with numbers that no key matched
+    python -X utf8 extract_fs_lake.py TMW -o out.json --lake D:\data_lake\TH\TMW
+
+Why a new extractor (owner 26 Nov 2569): the hospital extract_financials.py reads SET-folder dumps named by calendar
+year and the Thstock seed, so for a March year end it filed 31 Mar statements as Q1, invented 2027Q2 and mixed in the
+2556 template sheet (memory.md L14, L15). This one reads only D:\data_lake\TH\<T>\filings\*_FS_<PERIOD>_statements.txt
+(names already checked by preflight 11 FISCAL), Thai first (lake_adapter.is_english / thai_sub, L16).
+
+Rules
+  - A statement block = a title row (งบฐานะการเงิน / งบกำไรขาดทุน / งบกระแสเงินสด) followed within 4 rows by its date row
+    ("ณ วันที่ ..." / "สำหรับงวดสาม|หก|เก้าเดือน / ปี สิ้นสุดวันที่ ..."). A block counts only when that date is the file's
+    period end (fiscal.py) - template / working sheets with other or split dates are ignored (L15).
+  - Columns: the first value = the file's period, the second = the comparative. Leading note references
+    (e.g. '2', '20.3', '17, 20') and a stray 0 between the two values are dropped; a row that still has > 2 values is
+    flagged AMBIGUOUS and skipped. Unit row '(หน่วย: บาท / พันบาท / ล้านบาท)' -> THB million (EPS stays THB).
+  - Period keys = the company's own label (owner 26 Nov 2569): Q2-2569 -> 2026Q2, FY-2568 -> FY2025, 6M-2569 -> 6M2026.
+    Balance at a fiscal year end -> FY key. Comparative balance = previous fiscal year end; comparative flow = same
+    duration one year earlier.
+  - Original filing (current column) beats a comparative; a different comparative value is flagged RESTATED?.
+  - Quarter flows: 3M as filed; otherwise derived (Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = FY - 9M), src says so.
+  - Single-entity companies (TMW: company-only statements) are written as entity C (owner 26 Nov 2569).
+  - core_np = np - unrealised FX gain (cash-flow adjustment) x (1 - ETR) (owner 26 Nov 2569; realised FX undisclosed).
+Output schema = extract_financials.py ("C|<key>|<period>": {v, src}), plus "fiscal" and "tieout".
+"""
+import argparse, json, re, sys
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import fiscal  # noqa: E402
+import lake_adapter as la  # noqa: E402
+
+JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
+WORK = Path(JS["work_root"])
+
+# ------------------------------------------------------------------ labels (anchored at start, case-insensitive)
+# Order matters inside a statement: the first key whose pattern matches wins.
+LABELS = {
+    "IS": [
+        ("rev_sales", [r"รายได้จากสัญญาที่ทำกับลูกค้า", r"รายได้จากการขาย", r"ขายสุทธิ", r"revenues? from contracts? with customers?",
+                       r"sales?( revenues?)?$", r"revenues? from sales"]),
+        ("other_income", [r"รายได้อื่น", r"other income"]),
+        ("fin_inc", [r"รายได้ทางการเงิน", r"ดอกเบี้ยรับ", r"finance income", r"interest income"]),
+        ("total_rev", [r"รวมรายได้", r"total revenues?"]),
+        ("cogs", [r"ต้นทุนขาย", r"ต้นทุนการขาย", r"cost of (sales|goods sold)"]),
+        ("selling", [r"ค่าใช้จ่ายในการขาย", r"selling (and distribution )?expenses?", r"distribution costs?"]),
+        ("admin", [r"ค่าใช้จ่ายในการบริหาร", r"administrative expenses?"]),
+        ("fx_gl", [r"(กำไร|ขาดทุน|\(กำไร\)|กำไร\s*\(ขาดทุน\)).*อัตราแลกเปลี่ยน", r"(gains?|loss(es)?).*exchange"]),
+        ("other_exp", [r"ค่าใช้จ่ายอื่น", r"other expenses?"]),
+        ("total_exp", [r"รวมค่าใช้จ่าย", r"total expenses?"]),
+        ("op_profit", [r"กำไร(ขาดทุน)?\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"(profit|income) from operat", r"operating profit"]),
+        ("fin_cost", [r"ต้นทุนทางการเงิน", r"finance costs?"]),
+        ("pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้", r"profit before (income )?tax"]),
+        ("tax", [r"(ค่าใช้จ่าย|รายได้)\s*\(?(ค่าใช้จ่าย|รายได้)?\)?\s*ภาษีเงินได้\s*$", r"ภาษีเงินได้\s*$",
+                 r"(income )?tax (expenses?|income)\s*$"]),
+        ("np", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*$", r"(net )?profit for the (period|year)\s*$"]),
+        ("total_ci", [r"กำไร(ขาดทุน)?เบ็ดเสร็จรวมสำหรับ", r"total comprehensive income"]),
+        ("eps", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*\(บาท\)", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*\(บาท\)", r"basic earnings per share \(baht\)"]),
+    ],
+    "BS": [
+        ("cash", [r"เงินสดและรายการเทียบเท่าเงินสด", r"cash and cash equivalents"]),
+        ("st_invest", [r"สินทรัพย์ทางการเงินหมุนเวียนอื่น", r"เงินลงทุนชั่วคราว", r"เงินฝากประจำ", r"other current financial assets",
+                       r"short-term investments?", r"temporary investments?"]),
+        ("receivables", [r"ลูกหนี้การค้า", r"trade (accounts )?(and other )?receivables?"]),
+        ("inventory", [r"สินค้าคงเหลือ", r"inventories"]),
+        ("total_ca", [r"รวมสินทรัพย์หมุนเวียน", r"total current assets"]),
+        ("ppe", [r"ที่ดิน\s*อาคาร\s*และอุปกรณ์", r"property,? plant and equipment"]),
+        ("rou", [r"สินทรัพย์สิทธิการใช้", r"right[- ]of[- ]use"]),
+        ("intangibles", [r"สินทรัพย์ไม่มีตัวตน", r"intangible assets?"]),
+        ("mold_deferred", [r"ค่าแม่พิมพ์การผลิตรอตัดจ่าย", r"deferred (production )?mou?lds?"]),
+        ("total_nca", [r"รวมสินทรัพย์ไม่หมุนเวียน", r"total non-current assets"]),
+        ("total_assets", [r"รวมสินทรัพย์\s*$", r"total assets\s*$"]),
+        ("payables", [r"เจ้าหนี้การค้า", r"trade (accounts )?(and other )?payables?"]),
+        ("st_debt", [r"เงินเบิกเกินบัญชี", r"เงินกู้ยืมระยะสั้น", r"short-term (loans?|borrowings?)", r"bank overdrafts?"]),
+        ("lease_lt", [r"หนี้สินตามสัญญาเช่า\s*-?\s*สุทธิจาก", r"lease liabilities,? net of current"]),
+        ("lease_cur", [r"หนี้สินตามสัญญาเช่า\s*-?\s*ส่วนที่ถึงกำหนด", r"current portion of lease"]),
+        ("lt_debt_cur", [r"เงินกู้ยืมระยะยาว.*ส่วนที่ถึงกำหนด", r"current portion of long-term"]),
+        ("lt_debt", [r"เงินกู้ยืมระยะยาว", r"long-term (loans?|borrowings?)"]),
+        ("total_cl", [r"รวมหนี้สินหมุนเวียน", r"total current liabilities"]),
+        ("total_ncl", [r"รวมหนี้สินไม่หมุนเวียน", r"total non-current liabilities"]),
+        ("total_liab", [r"รวมหนี้สิน\s*$", r"total liabilities\s*$"]),
+        ("retained_unapp", [r"ยังไม่ได้จัดสรร", r"unappropriated"]),
+        ("total_equity", [r"รวมส่วนของผู้ถือหุ้น\s*$", r"total (shareholders'? )?equity\s*$"]),
+        ("total_le", [r"รวมหนี้สินและส่วนของผู้ถือหุ้น", r"total liabilities and (shareholders'? )?equity"]),
+    ],
+    "CF": [
+        ("cf_pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษี", r"profit before (income )?tax"]),
+        ("cf_da", [r"ค่าเสื่อมราคา", r"depreciation"]),
+        ("cf_fx_unreal", [r"(กำไร|ขาดทุน|\(กำไร\)).*อัตราแลกเปลี่ยน.*ยังไม่เกิดขึ้น", r"unrealised.*exchange"]),
+        ("cfo", [r"(กระแส)?เงินสดสุทธิ\s*(ได้มาจาก|จาก|ใช้ไปใน|\(?ใช้ไปใน\)?)?\s*\(?(ใช้ไปใน)?\)?\s*กิจกรรมดำเนินงาน",
+                 r"net cash (flows? )?(from|provided by|generated from|\(used in\)) operating"]),
+        ("capex_ppe", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*ที่ดิน\s*อาคาร", r"ซื้อที่ดิน\s*อาคาร", r"(acquisition|purchase)s? of (property|plant)"]),
+        ("capex_intang", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*สินทรัพย์ไม่มีตัวตน", r"(acquisition|purchase)s? of intangible"]),
+        ("capex_mold", [r"ค่าแม่พิมพ์การผลิตรอตัดจ่าย", r"deferred (production )?mou?ld"]),
+        ("cfi", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมลงทุน", r"net cash.*investing"]),
+        ("div_paid", [r"เงินปันผลจ่าย", r"จ่ายเงินปันผล", r"dividends? paid"]),
+        ("cff", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมจัดหาเงิน", r"net cash.*financing"]),
+        ("capex_payable", [r"เจ้าหนี้จากการซื้อ(สินทรัพย์|ที่ดิน)", r"payables? (for|from) (the )?(purchase|acquisition)"]),
+    ],
+}
+COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for st, rows in LABELS.items()}
+FLOW = {"IS", "CF"}
+NO_SCALE = {"eps"}
+
+TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
+         ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
+         ("CF", re.compile(r"^งบกระแสเงินสด|^statements? of cash flows?", re.I)),
+         ("EQ", re.compile(r"^งบ(แสดง)?การเปลี่ยนแปลง|^statements? of changes", re.I))]
+DUR_RX = [(3, re.compile(r"สาม\s*เดือน|three[- ]month", re.I)), (6, re.compile(r"หก\s*เดือน|six[- ]month", re.I)),
+          (9, re.compile(r"เก้า\s*เดือน|nine[- ]month", re.I)), (12, re.compile(r"สำหรับ\s*ปี|for the years?", re.I))]
+UNIT_RX = re.compile(r"(หน่วย|unit)\s*:?\s*(ล้านบาท|พันบาท|บาท|million baht|thousand baht|baht)", re.I)
+UNIT_SCALE = {"ล้านบาท": 1.0, "million baht": 1.0, "พันบาท": 1e-3, "thousand baht": 1e-3, "บาท": 1e-6, "baht": 1e-6}
+NOTE_RX = re.compile(r"^[1-9]\d?(\.\d{1,2})?$")           # '2', '20', '20.3' (a note column); never '0' or a thousands figure
+
+
+NOTE_LIST_RX = re.compile(r"^\d{1,2}(\.\d{1,2})?(\s*,\s*\d{1,2}(\.\d{1,2})?)+$")   # '6, 8' / '17, 20' (note list)
+
+
+def parse_num(cell):
+    """'1,234' -> 1234; '(5)' -> -5; '-' -> 0 (a dash is nil in Thai statements); note lists / text -> None"""
+    if NOTE_LIST_RX.match(cell.strip()):
+        return None
+    c = cell.strip().replace(",", "").replace(" ", "")
+    if c in ("-", "–", "—"):
+        return 0.0
+    if c == "":
+        return None
+    neg = c.startswith("(") and c.endswith(")")
+    c = c.strip("()")
+    try:
+        v = float(c)
+    except ValueError:
+        return None
+    return -v if neg else v
+
+
+def row_cells(line):
+    if not line.startswith("|") or line.startswith("| :---"):
+        return None
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def values_of(cells, note_col=None):
+    """numeric cells after the label -> [current, prior] (or [current]); None when ambiguous.
+    note_col = index of the 'หมายเหตุ' header cell of the block: a note-like number at or left of it is a note
+    reference (rows are often shifted one cell, so a value can sit in the note column - only note-like ones go)."""
+    nums = [(i, c, v) for i, (c, v) in enumerate((c, parse_num(c)) for c in cells) if i > 0 and v is not None]
+    if note_col is not None:
+        kept = [x for x in nums if not (x[0] <= note_col and NOTE_RX.match(x[1]))]
+        if kept:                                        # nothing left = they were small values, not notes
+            nums = kept
+    while len(nums) > 2 and NOTE_RX.match(nums[0][1]):
+        nums.pop(0)
+    if len(nums) == 3 and nums[1][2] == 0 and nums[0][2] != 0:
+        nums.pop(1)                                         # '4896069608 | 0 | 4295864208' (TMW FY-2568 total L&E)
+    if len(nums) > 2:
+        return None
+    return [v for _, _, v in nums]
+
+
+def match(stmt, label):
+    lab = la_norm(label)
+    for key, rxs in COMPILED[stmt]:
+        if any(rx.match(lab) for rx in rxs):
+            return key
+    return None
+
+
+def la_norm(s):
+    s = s.replace("\u200b", "").replace("ํา", "ำ")
+    return re.sub(r"\s+", " ", s).strip(" :-")
+
+
+def ce_key(label):
+    """company label -> json period key: Q2-2569 -> 2026Q2, FY-2568 -> FY2025, 6M-2569 -> 6M2026"""
+    m = re.fullmatch(r"(Q[1-4]|FY|[369]M)-(25\d\d)", label)
+    k, be = m.group(1), int(m.group(2))
+    return ("%d%s" % (be - 543, k)) if k.startswith("Q") else ("FY%d" % (be - 543) if k == "FY" else "%s%d" % (k, be - 543))
+
+
+# ------------------------------------------------------------------ extractor
+class Extractor:
+    def __init__(self, ticker, table=None):
+        self.t, self.table = ticker.upper(), table
+        self.facts, self.flags = {}, []
+        self.unmapped = defaultdict(int)
+
+    def label_for(self, stmt, dur, end_d):
+        """(current label, comparative label) for a block of the file whose period ends end_d"""
+        q, be = fiscal.quarter_of(self.t, end_d, self.table)
+        if stmt == "BS":
+            cur = "FY-%d" % be if q == 4 else "Q%d-%d" % (q, be)
+            return cur, "FY-%d" % (be - 1)
+        if dur == 12:
+            return "FY-%d" % be, "FY-%d" % (be - 1)
+        if dur == 3:
+            return "Q%d-%d" % (q, be), "Q%d-%d" % (q, be - 1)
+        return "%dM-%d" % (dur, be), "%dM-%d" % (dur, be - 1)
+
+    def put(self, key, v, src, rank):
+        old = self.facts.get(key)
+        tol = lambda a, b: abs(a - b) > max(0.002, abs(a) * 0.0005)
+        if old is None or rank < old["rank"]:
+            if old is not None and tol(old["v"], v):
+                self.flags.append("RESTATED? %s: %.3f (%s) vs %.3f (%s)" % (key, old["v"], old["src"], v, src))
+            self.facts[key] = {"v": v, "src": src, "rank": rank}
+        elif tol(old["v"], v):
+            what = "CONFLICT" if rank == old["rank"] else "RESTATED?"
+            self.flags.append("%s %s: kept %.3f (%s), saw %.3f (%s)" % (what, key, old["v"], old["src"], v, src))
+
+    def run_file(self, path, period):
+        end_d = fiscal.period_end(self.t, period, self.table)
+        lines = Path(path).read_text(encoding="utf-8", errors="ignore").split("\n")
+        name = Path(path).name
+        blk, seen, pending, scale, blocks = None, set(), "", None, 0
+        for i, line in enumerate(lines):
+            if line.startswith("## Sheet"):
+                blk, scale = None, None
+                continue
+            cells = row_cells(line)
+            if not cells:
+                continue
+            first = la_norm(cells[0])
+            joined = " ".join(c for c in cells if c)
+            # a new statement title opens a candidate block; it becomes live when its date row (within 4 rows) matches
+            for st, rx in TITLE:
+                if first and rx.match(first):
+                    blk = {"st": st, "live": False, "wait": 4, "dur": None, "title_line": i + 1}
+                    pending = ""
+                    break
+            else:
+                st = None
+            mu = UNIT_RX.search(joined)
+            if mu:
+                scale = UNIT_SCALE[mu.group(2).lower()]
+            if blk is None:
+                continue
+            if st:
+                continue
+            if not blk["live"]:
+                hd = fiscal.header_dates(joined)
+                if hd:
+                    d = hd[0][0]
+                    dur = 0 if blk["st"] == "BS" else next((n for n, rx in DUR_RX if rx.search(joined)), None)
+                    if d == end_d and blk["st"] != "EQ" and (blk["st"] == "BS" or dur):
+                        blk.update(live=True, dur=dur)
+                        blk["cur"], blk["prior"] = self.label_for(blk["st"], dur, d)
+                        blocks += 1
+                    else:
+                        blk = None
+                    continue
+                blk["wait"] -= 1
+                if blk["wait"] < 0:
+                    blk = None
+                continue
+            nc = next((j for j, c in enumerate(cells) if re.fullmatch(r"หมายเหตุ|notes?", c, re.I)), None)
+            if nc is not None:
+                blk["note_col"] = nc
+                continue
+            if not first:
+                continue
+            vals = values_of(cells, blk.get("note_col"))
+            key = match(blk["st"], first)
+            if key is None and pending and vals:
+                key = match(blk["st"], pending + " " + first)
+            if vals is None:
+                if key:
+                    self.flags.append("AMBIGUOUS ROW skipped %s:L%d %s: %s" % (name, i + 1, first, cells[1:]))
+                continue
+            if not vals:
+                pending = first
+                continue
+            pending = ""
+            if key is None:
+                self.unmapped[(blk["st"], first)] += 1
+                continue
+            sk = (blk["st"], blk["dur"], key)
+            if sk in seen:                          # first occurrence inside one statement wins (e.g. 2nd 'ค่าเสื่อมราคา')
+                continue
+            seen.add(sk)
+            if scale is None:
+                self.flags.append("NO UNIT %s:L%d - block skipped" % (name, i + 1))
+                continue
+            f = 1.0 if key in NO_SCALE else scale
+            for col, (lab, rank) in enumerate(((blk["cur"], 0), (blk["prior"], 1))):
+                if col < len(vals):
+                    self.put("C|%s|%s" % (key, ce_key(lab)), vals[col] * f, "%s:L%d %s" % (name, i + 1, "current" if col == 0 else "comparative"), rank)
+            if blk["st"] in ("BS",) and False:
+                pass
+        if blocks == 0:
+            self.flags.append("NO STATEMENT BLOCK dated %s in %s" % (end_d, name))
+        # a new block restarts the 'first occurrence' memory per statement + duration
+        return blocks
+
+    def derive_quarters(self):
+        """3M flows missing -> from YTD: Q1 = 3M, Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = FY - 9M."""
+        keys = {k.split("|")[1] for k in self.facts}
+        years = {int(re.search(r"(\d{4})", k.split("|")[2]).group(1)) for k in self.facts}
+        flow_keys = [k for k in keys if any(k == kk for st in FLOW for kk, _ in LABELS[st]) or re.fullmatch(r"seg\d+_(rev|gp)", k)]
+        for key in flow_keys:
+            if key == "eps":
+                continue
+            for y in sorted(years):
+                ytd = {1: self.facts.get("C|%s|%dQ1" % (key, y)), 2: self.facts.get("C|%s|6M%d" % (key, y)),
+                       3: self.facts.get("C|%s|9M%d" % (key, y)), 4: self.facts.get("C|%s|FY%d" % (key, y))}
+                prev = {1: None, 2: ("C|%s|%dQ1" % (key, y)), 3: ("C|%s|6M%d" % (key, y)), 4: ("C|%s|9M%d" % (key, y))}
+                for q in (2, 3, 4):
+                    qk = "C|%s|%dQ%d" % (key, y, q)
+                    a, b = ytd[q], self.facts.get(prev[q])
+                    if qk in self.facts or a is None or b is None:
+                        continue
+                    self.facts[qk] = {"v": a["v"] - b["v"], "rank": 2,
+                                      "src": "derived: %s − %s (%s; %s)" % (["", "", "6M", "9M", "FY"][q], ["", "", "Q1", "6M", "9M"][q], a["src"], b["src"])}
+            # Q1 in a cash-flow statement is filed as 3M -> already keyed 2026Q1
+
+    def balance_q4(self):
+        """a fiscal year-end balance is keyed FY<y>; the quarterly model also needs it under <y>Q4 (same date)"""
+        bs = {k for k, _ in LABELS["BS"]}
+        for k, v in list(self.facts.items()):
+            e, key, p = k.split("|")
+            m = re.fullmatch(r"FY(\d{4})", p)
+            if m and (key in bs or key.startswith("inv_")):
+                q4 = "%s|%s|%sQ4" % (e, key, m.group(1))
+                if q4 not in self.facts:
+                    self.facts[q4] = {"v": v["v"], "rank": v["rank"], "src": v["src"]}
+
+    def core_profit(self):
+        """core_np = np - unrealised FX gain x (1 - ETR)  (owner 26 Nov 2569: FX after tax; TMW discloses only the
+        unrealised part, in the cash-flow adjustments, so that is all that is removed - realised FX stays in core).
+        CF adjustment sign: a gain is deducted, so P&L gain = -cf_fx_unreal. No FX line in a period's cash flow = 0.
+        ETR = -tax / pbt of the same period; pbt <= 0 -> no tax effect (flagged)."""
+        for k, v in list(self.facts.items()):
+            e, key, p = k.split("|")
+            if key != "np":
+                continue
+            g = lambda x: self.facts.get("%s|%s|%s" % (e, x, p))
+            pbt, tax, fx, cfo = g("pbt"), g("tax"), g("cf_fx_unreal"), g("cfo")
+            if pbt is None or tax is None or (fx is None and cfo is None):
+                continue
+            fx_pl = -fx["v"] if fx else 0.0
+            if pbt["v"] > 0:
+                etr = -tax["v"] / pbt["v"]
+            else:
+                etr = 0.0
+                self.flags.append("CORE %s: PBT <= 0, FX taken without tax effect" % p)
+            fx_src = fx["src"] if fx else "no unrealised FX line in the cash flow (= 0)"
+            self.facts["%s|fx_unreal_pl|%s" % (e, p)] = {"v": fx_pl, "rank": 2, "src": "derived: -cf_fx_unreal (%s)" % fx_src}
+            self.facts["%s|core_np|%s" % (e, p)] = {
+                "v": v["v"] - fx_pl * (1 - etr), "rank": 2,
+                "src": "derived: np - fx_unreal_pl x (1 - ETR %.4f); ETR = -tax/pbt; realised FX not disclosed (in admin expenses)" % etr}
+
+    def single_entity_owners(self):
+        """no NCI line in a company-only filing: np_owners = np (downstream scripts read np_owners)"""
+        if any(k.split("|")[1] == "np_nci" for k in self.facts):
+            return
+        for k, v in list(self.facts.items()):
+            e, key, p = k.split("|")
+            if key == "np" and "%s|np_owners|%s" % (e, p) not in self.facts:
+                self.facts["%s|np_owners|%s" % (e, p)] = {"v": v["v"], "rank": v["rank"], "src": "derived: np (single entity, no NCI): " + v["src"]}
+
+    def tieout(self):
+        """statement identities per period -> list of failures (THB million, tolerance 0.002)"""
+        out, per = [], defaultdict(dict)
+        self.tie_checked = 0
+        for k, v in self.facts.items():
+            _, key, p = k.split("|")
+            per[p][key] = v["v"]
+        checks = [("assets = liabilities + equity", "total_assets", ("total_liab", "total_equity")),
+                  ("L&E total", "total_le", ("total_liab", "total_equity")),
+                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "other_income", "fin_inc")),
+                  ("cost lines = total expenses", "total_exp", ("cogs", "selling", "admin", "other_exp", "fx_gl_exp")),
+                  ("PBT + tax = NP", "np", ("pbt", "tax")),
+                  ("current + non-current assets", "total_assets", ("total_ca", "total_nca")),
+                  ("current + non-current liabilities", "total_liab", ("total_cl", "total_ncl"))]
+        for p, d in sorted(per.items()):
+            for name, tot, parts in checks:
+                if tot not in d or not any(x in d for x in parts):
+                    continue
+                if name.startswith("PBT") and not all(x in d for x in parts):
+                    continue
+                if name.startswith("revenue") and "total_rev" in d and "rev_sales" not in d:
+                    continue
+                s = sum(d.get(x, 0) for x in parts)
+                self.tie_checked += 1
+                if abs(s - d[tot]) > 0.002:
+                    out.append("%s %s: %s %.3f vs parts %.3f" % (p, name, tot, d[tot], s))
+        return out
+
+
+def statement_files(tdir):
+    """{period: path} - one Thai statements .txt per period (English only when no Thai file exists)"""
+    by = defaultdict(list)
+    for p in sorted((Path(tdir) / "filings").glob("*_FS_*.txt")):
+        f = la.parse(p)
+        if f and f["type"] == "FS" and la.thai_sub(f["sub"]) == "statements":
+            by[f["period"]].append(f)
+    out = {}
+    for per, fs in by.items():
+        thai = [f for f in fs if not la.is_english(f)]
+        pool = thai or fs
+        out[per] = max(pool, key=lambda f: (f["ver"], f["date"]))["path"]
+    return dict(sorted(out.items(), key=lambda kv: fiscal.sort_key(kv[0])))
+
+
+def extract(ticker, lake_tdir, table=None, notes=True):
+    ex = Extractor(ticker, table)
+    files = statement_files(lake_tdir)
+    for per, path in files.items():
+        ex.run_file(path, per)
+    if notes:
+        import fs_notes_factory as N                  # phase 3b: inventory, nature, segments, BOI (tied to the statements)
+        ex.notes, ex.notes_files = N.run(ex, lake_tdir, table)
+    ex.derive_quarters()
+    ex.single_entity_owners()
+    ex.core_profit()
+    ex.balance_q4()
+    return ex, files
+
+
+def build_json(ex, files):
+    fk = ex.facts
+    quarters = sorted({k.split("|")[2] for k in fk if re.fullmatch(r"\d{4}Q[1-4]", k.split("|")[2])})
+    years = sorted({int(k.split("|")[2][2:]) for k in fk if re.fullmatch(r"FY\d{4}", k.split("|")[2])})
+    return {"ticker": ex.t, "unit": "THB million (EPS in THB)", "generated": datetime.now().isoformat(timespec="seconds"),
+            "extractor": "extract_fs_lake.py", "entity_note": "C = the company's own statements (single entity when no group)",
+            "fiscal": {"fy_end_month": fiscal.fy_end_month(ex.t, ex.table),
+                       "keys": "company label: Q2-2569 -> 2026Q2, FY-2568 -> FY2025 (BE year the fiscal year starts - 543)"},
+            "source_files": [str(p) for p in files.values()] + [str(p) for p in (getattr(ex, "notes_files", None) or {}).values()],
+            "segments": {"seg%d" % k: v for k, v in (getattr(getattr(ex, "notes", None), "segment_names", None) or {}).items()},
+            "quarters": quarters, "years": years,
+            "facts": {k: {"v": round(v["v"], 6), "src": v["src"]} for k, v in sorted(fk.items())},
+            "tieout": ex.tieout(), "tieout_checked": ex.tie_checked, "flags": sorted(set(ex.flags))}
+
+
+CORE = ["rev_sales", "cogs", "selling", "admin", "op_profit", "fin_cost", "pbt", "tax", "np", "core_np", "eps",
+        "cash", "inventory", "total_assets", "total_liab", "total_equity", "cf_da", "cfo", "capex_ppe", "div_paid"]
+
+
+def coverage(out, n=14):
+    qs = out["quarters"][-n:]
+    lines = ["coverage last %d quarters %s .. %s (company labels)" % (len(qs), qs[0] if qs else "-", qs[-1] if qs else "-")]
+    for k in CORE:
+        row = "".join("■" if "C|%s|%s" % (k, q) in out["facts"] or "C|%s|FY%s" % (k, q[:4]) in out["facts"] and q.endswith("Q4")
+                      else "·" for q in qs)
+        lines.append("  %-13s %s" % (k, row))
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("ticker")
+    ap.add_argument("--lake", help="lake ticker folder (default D:\\data_lake\\TH\\<T>)")
+    ap.add_argument("-o", "--output")
+    ap.add_argument("--dump-labels", action="store_true")
+    a = ap.parse_args(argv)
+    t = a.ticker.upper()
+    tdir = Path(a.lake) if a.lake else la.LAKE / "TH" / t
+    ex, files = extract(t, tdir)
+    if a.dump_labels:
+        for (st, lab), n in sorted(ex.unmapped.items(), key=lambda x: (x[0][0], -x[1])):
+            print("%s\t%d\t%s" % (st, n, lab))
+        return 0
+    out = build_json(ex, files)
+    outp = Path(a.output) if a.output else WORK / t / "report" / ("%s_financials.json" % t)
+    outp.parent.mkdir(parents=True, exist_ok=True)
+    outp.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("wrote %s  (%d periods read, %d facts, %d flags, tie-out %d checked / %d failed)" % (
+        outp, len(files), len(out["facts"]), len(out["flags"]), out["tieout_checked"], len(out["tieout"])))
+    print(coverage(out))
+    for x in out["tieout"][:30]:
+        print("  TIEOUT " + x)
+    for x in out["flags"][:30]:
+        print("  FLAG " + x)
+    return 1 if out["tieout"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

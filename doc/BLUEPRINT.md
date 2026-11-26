@@ -23,7 +23,7 @@
 | ขั้น | ทำอะไร | ด่าน (บังคับ) |
 |---|---|---|
 | S0 | `lake_adapter.py` สร้าง work; `source_ledger.py` รายการแหล่งข้อมูล | ledger แสดงเจ้าของก่อนเขียน; ฉบับอังกฤษที่มีฉบับไทย = ข้าม |
-| S1 | `extract_financials` → `build_finance_sheet` (10 แท็บ) | `check_workbook.py` CLEAN |
+| S1 | `extract_fs_lake.py` (+ `fs_notes_factory.py`) → `build_finance_sheet` (10 แท็บ) | tie-out ใน extractor = 0 failed; `check_workbook.py` CLEAN |
 | S2 | `deepdive.py data` → digest | `preflight.py <T> <Q>` (+ ข้อ 11 FISCAL) — FAIL = หยุดถามเจ้าของ; ปลดได้ทางเดียว `reports\<T>\waivers.md` ที่เจ้าของเขียน |
 | S3 | NotebookLM Q&A (`nlm_ask.py`, `question_bank_factory.md`) → `nlm_qa.md` / `nlm_brief.md` | ตัวเลขที่ใช้ต้อง ✓ ใน lake |
 | S4 | guru DIGEST (cache) | — |
@@ -69,7 +69,7 @@
 | 0 Lake | bot แก้งวด FS ของ TMW ตามหัวงบ, `.txt` คู่, ฉบับไทย, MD&A ซ้ำ | เสร็จ (ตรวจ 26 พ.ย. 2569: 20 งวดตรงหัวงบ, RJH/VIH ไม่ถูกแตะ) |
 | 1 โครงโปรเจกต์ | git, AGENTS/CLAUDE/memory, doc, hook, fork skill | เสร็จ 26 พ.ย. 2569 |
 | 2 ส่วนกลาง | `fiscal.py` + tests; ต่อเข้า source_ledger / external_sources / quarter_sources / js_report / notes_q / preflight (+FISCAL); กติกาไทยก่อนอังกฤษสำหรับ FS | เสร็จ 26 พ.ย. 2569 (123 tests ผ่าน; ยังไม่ commit) — quarter_sources/preflight เทียบงวดด้วยป้าย PERIOD (เรียงถูกภายในหุ้นเดียว); STALE ต้องตรวจคีย์งวดของ extractor ใน phase 3 |
-| 3 S1 model | extract_financials (xls/doc เก่า, ไทย+อังกฤษ, nature_map), build_finance_sheet 10 แท็บ, สินค้าคงเหลือ RM/WIP/FG/NRV, core profit (ตัด FX), BOI | รอ |
+| 3 S1 model | 3a `extract_fs_lake.py` (lake FS .txt ทีละงวด, คีย์ตามป้ายบริษัท, tie-out ทุกงวด) · 3b `fs_notes_factory.py` (สินค้าคงเหลือ RM/WIP/FG/NRV, ค่าใช้จ่ายตามลักษณะ, ส่วนงาน, BOI, core profit = NP − FX ยังไม่เกิดขึ้นหลังภาษี) · 3c build_finance_sheet โหมดโรงงาน (งบเดี่ยว, หัวคอลัมน์ FY2568 (เม.ย.68–มี.ค.69)) | เสร็จ 26 พ.ย. 2569 (3a+3b+3c, ยังไม่ commit): TMW v1 workbook 8 ชีต `check_workbook` CLEAN; ประเมินมูลค่ารอเจ้าของอนุมัติ `TMW_assumptions.json` (L20) |
 | 4 Mode 1 | factory_taxonomy, question_bank_factory, KPI โรงงาน, narrative, gates, thesis | รอ (ต้องได้หลัก 3 ข้อ + เกณฑ์ phase จากเจ้าของ) |
 | 5 Mode 2 | quarterly Q2 FY2569 ของ TMW | รอ |
 | 6 Retro | เลื่อนชั้นบทเรียน; ตัดสิน fork vs ส่วนกลาง | รอ |

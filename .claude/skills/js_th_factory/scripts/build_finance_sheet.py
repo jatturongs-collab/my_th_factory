@@ -67,18 +67,31 @@ def qs(name):
     return "'" + name.replace("'", "''") + "'"
 
 
+# factory mode (phase 3c): headers from fiscal.display, e.g. 'FY2568 (เม.ย.68–มี.ค.69)' (memory.md L17); None = hospital
+LABEL_FN = None
+
+
 def th_q(per):
+    if LABEL_FN and re.fullmatch(r"(\d{4})Q(\d)|FY\d{4}|[369]M\d{4}", per):
+        return LABEL_FN(per)
     m = re.fullmatch(r"(\d{4})Q(\d)", per)
     return f"Q{m.group(2)}/{int(m.group(1)) + 543}" if m else per
 
 
 def th_p(per):
+    if LABEL_FN and re.fullmatch(r"(\d{4})Q(\d)|FY\d{4}|[369]M\d{4}", per):
+        return LABEL_FN(per)
     if per.startswith("FY"):
         return f"ปี {int(per[2:]) + 543}"
     m = re.fullmatch(r"(\d)M(\d{4})", per)
     if m:
         return f"{m.group(1)}M/{int(m.group(2)) + 543}"
     return th_q(per)
+
+
+def is_factory(fin, asm):
+    """factory model (phase 3c): financials from extract_fs_lake.py, or assumptions say sector 'factory'"""
+    return fin.get("extractor") == "extract_fs_lake.py" or (asm or {}).get("sector") == "factory"
 
 
 # =============================================================================
@@ -99,6 +112,15 @@ class Facts:
                 for k in ("opd", "ipd", "sso", "elim", "other", "cash", "gov", "misc"):
                     if d.get(k) is not None:
                         self.f[f"C|mix_{k}|{per}"] = {"v": float(d[k]), "src": "%s (%s)" % (d.get("src") or msrc, per)}  # per-period src wins
+        # factory (extract_fs_lake.py): one-off = np - core_np = unrealised FX after tax (owner 26 Nov 2569); owner
+        # one_offs from the assumptions are added on top below
+        self.factory = is_factory(fin, asm)
+        if self.factory:
+            for k, v in fin["facts"].items():
+                e, key, per = k.split("|")
+                npv = fin["facts"].get(f"{e}|np|{per}")
+                if key == "core_np" and npv is not None:
+                    self.f[f"{e}|one_off|{per}"] = {"v": npv["v"] - v["v"], "src": "FX ที่ยังไม่เกิดขึ้น หลังภาษี: " + v["src"]}
         # one-offs are entered per quarter (after tax, consolidated) and rolled up into FY and YTD columns
         for o in asm.get("one_offs") or []:
             per = o["period"]
@@ -119,6 +141,30 @@ class Facts:
 
     def get(self, ent, key, per):
         r = self.raw
+        if self.factory:
+            # row id 'rev_hosp' is kept so every formula / cover link works; for a factory it is sales revenue
+            if key == "rev_hosp":
+                return r(ent, "rev_sales", per)
+            if key == "oth_inc":
+                tr, s = r(ent, "total_rev", per); rs, _ = r(ent, "rev_sales", per)
+                if tr is not None and rs is not None:
+                    return tr - rs, f"รวมรายได้ − รายได้จากการขาย ({s})"
+                return r(ent, "other_income", per)
+            if key == "div_inc":
+                return (0.0, "no dividend income line") if r(ent, "rev_sales", per)[0] is not None else (None, None)
+            if key == "equity_owners":
+                v, s = r(ent, "equity_owners", per)
+                if v is None and r(ent, "equity_nci", per)[0] is None:
+                    v, s = r(ent, "total_equity", per)
+                    s = s and "derived: total equity (single entity, no NCI): " + s
+                return v, s
+            if key == "capex":
+                # cash paid only: PPE + intangibles + deferred moulds; 'payables for assets' in a factory CF is a
+                # non-cash disclosure, not a payment (TMW cash-flow supplementary note)
+                vals = [r(ent, p, per) for p in ("capex_ppe", "capex_intang", "capex_mold")]
+                if all(v is None for v, _ in vals):
+                    return (0.0, "no capex line") if r(ent, "cfo", per)[0] is not None else (None, None)
+                return abs(sum(v for v, _ in vals if v is not None)), next(s for v, s in vals if v is not None)
         if key in ("rev_hosp", "cogs"):
             v, s = r(ent, key, per)
             extras = ("rev_other_ops", "rev_sales") if key == "rev_hosp" else ("cogs_other_ops", "cogs_sales")
@@ -380,7 +426,8 @@ class Tab:
 
 
 # Rows that may legitimately be empty (no line item in the filing) -> treated as 0 in arithmetic
-OPTIONAL_ROWS = {"fin_inc", "assoc", "one_off", "div_inc", "ecl", "eq_nci", "debt", "lease", "nci", "st_inv", "fin", "other", "elim", "sso"}
+OPTIONAL_ROWS = {"fin_inc", "assoc", "one_off", "div_inc", "ecl", "eq_nci", "debt", "lease", "nci", "st_inv", "fin", "other", "elim", "sso",
+                 "fx_unreal"}
 
 # =============================================================================
 # Row specifications
@@ -498,11 +545,55 @@ def statement_rows(has_sso=True):
     ]
 
 
+# factory mode: same row ids (formulas, cover and valuation links stay valid), factory labels and rows
+FACTORY_LABELS = {
+    "rev_hosp": "รายได้จากการขาย (Revenue from Contracts with Customers)",
+    "oth_inc": "รายได้อื่น (Other Income)",
+    "cogs": "หัก ต้นทุนขาย (Cost of Sales)",
+    "sga_pct": "% SG&A ต่อรายได้จากการขาย",
+    "nci": "หัก ส่วนของผู้มีส่วนได้เสียที่ไม่มีอำนาจควบคุม (ไม่มี: งบเดี่ยว)",
+    "np_owners": "กำไรสุทธิ (Net Profit, งบเฉพาะกิจการ)",
+    "one_off": "หัก FX ที่ยังไม่เกิดขึ้น หลังภาษี + รายการพิเศษ (after tax)",
+    "core_np": "กำไรปกติ (Core Profit = NP − FX ยังไม่เกิดขึ้นหลังภาษี)",
+    "inv": "สินค้าคงเหลือ (Inventories)",
+    "eq_owners": "ส่วนของผู้ถือหุ้น (Shareholders' Equity)",
+    "dio": "ระยะเวลาสินค้าคงคลัง (DIO, วัน)",
+    "capex": "หัก รายจ่ายลงทุน (CAPEX: PPE + สินทรัพย์ไม่มีตัวตน + แม่พิมพ์รอตัดจ่าย)",
+    "rep_np": "งบฯ: กำไรสุทธิ (Reported Net Profit)",
+    "chk_np": "ตรวจสอบ NP − Reported = 0.00",
+}
+FACTORY_DROP = {"ecl", "ecl_pct", "eq_nci"}
+FACTORY_AFTER = {
+    "ebitda_m": [{"id": "fx_unreal", "label": "กำไร(ขาดทุน)จากอัตราแลกเปลี่ยนที่ยังไม่เกิดขึ้น ก่อนภาษี (งบกระแสเงินสด)",
+                  "kind": "in", "key": "fx_unreal_pl", "lvl": 1}],
+    "dio": [{"id": "dpo", "label": "ระยะเวลาจ่ายชำระเจ้าหนี้ (DPO, วัน)", "kind": "f", "fmt": "days", "lvl": 1, "style": "ratio",
+             "f": "IFERROR([payables]/([cogs]*{ann})*365,\"\")"},
+            {"id": "ccc", "label": "วงจรเงินสด (Cash Cycle = DSO + DIO − DPO, วัน)", "kind": "f", "fmt": "days", "lvl": 1, "style": "ratio",
+             "f": "IFERROR([dso]+[dio]-[dpo],\"\")"}],
+}
+
+
+def factory_rows():
+    out = []
+    for spec in statement_rows(False):
+        if isinstance(spec, tuple):
+            out.append(("section", spec[1].replace("Memo: EBITDA & Credit Loss", "Memo: EBITDA & FX")))
+            continue
+        if spec["id"] in FACTORY_DROP:
+            continue
+        s = dict(spec)
+        if s["id"] in FACTORY_LABELS:
+            s["label"] = FACTORY_LABELS[s["id"]]
+        out.append(s)
+        out += FACTORY_AFTER.get(s["id"], [])
+    return out
+
+
 def build_statement_tab(model, key, name, title, subtitle, cols, facts, ent, has_sso, extra=None):
     t = model.sheet(key, name)
     t.title(title, subtitle)
     t.header(cols)
-    for spec in statement_rows(has_sso):
+    for spec in (factory_rows() if facts.factory else statement_rows(has_sso)):
         if isinstance(spec, tuple):
             t.section(spec[1])
             continue
@@ -636,6 +727,120 @@ def build_nature_tab(model, cols, facts, subtitle):
 
 
 # =============================================================================
+# Factory tabs (phase 3c): segments, inventory, nature - all from fs_notes_factory facts (tied to the statements)
+# =============================================================================
+def build_segment_tab(model, key, name, title, cols, facts, link_tab, seg_names, source_note):
+    t = model.sheet(key, name)
+    t.title(title, source_note)
+    t.header(cols)
+    segs = sorted(seg_names, key=lambda s: int(s[3:])) or ["seg1"]
+    g = lambda rid, lab: {"id": f"{rid}_py", "label": lab, "kind": "f", "fmt": "pct", "lvl": 2, "style": "growth",
+                          "f": f"IFERROR([{rid}]/[{rid}@py]-1,\"\")", "ttm": "none"}
+    rows = [("section", "รายได้ตามส่วนงาน (Revenue by Segment) — หมายเหตุ 'ข้อมูลทางการเงินจำแนกตามส่วนงาน'")]
+    for s in segs:
+        nm = seg_names.get(s, s).replace("ส่วนงานผลิตและจำหน่าย", "")
+        rows += [{"id": f"{s}_rev", "label": f"รายได้ {nm}", "kind": "in", "key": f"{s}_rev", "lvl": 1}, g(f"{s}_rev", "% เติบโต YoY")]
+    rows += [{"id": "seg_rev", "label": "รวมรายได้ตามส่วนงาน", "kind": "f", "style": "sub", "guard": f"{segs[0]}_rev",
+              "f": "+".join(f"[{s}_rev]" for s in segs)},
+             {"id": "rep", "label": "งบฯ: รายได้จากการขาย (Reported)", "kind": "link", "f": f"[{link_tab}:rev_hosp]", "lvl": 1},
+             {"id": "chk", "label": "ตรวจสอบ ส่วนงาน − Reported (±1 ล้านบาท)", "kind": "f", "fmt": "check", "style": "check",
+              "f": f"IF(OR([{segs[0]}_rev]=\"\",[rep]=\"\"),\"n/a\",ROUND([seg_rev]-[rep],2))"},
+             ("section", "กำไรขั้นต้นตามส่วนงาน (Segment Gross Profit) และอัตรากำไรขั้นต้น")]
+    for s in segs:
+        nm = seg_names.get(s, s).replace("ส่วนงานผลิตและจำหน่าย", "")
+        rows += [{"id": f"{s}_gp", "label": f"กำไรขั้นต้น {nm}", "kind": "in", "key": f"{s}_gp", "lvl": 1},
+                 {"id": f"{s}_gpm", "label": f"GPM {nm} (%)", "kind": "f", "fmt": "pct", "lvl": 2, "style": "ratio",
+                  "f": f"IFERROR([{s}_gp]/[{s}_rev],\"\")"}]
+    rows += [{"id": "seg_gp", "label": "รวมกำไรขั้นต้นตามส่วนงาน", "kind": "f", "style": "sub", "guard": f"{segs[0]}_gp",
+              "f": "+".join(f"[{s}_gp]" for s in segs)},
+             {"id": "rep_gp", "label": "งบฯ: กำไรขั้นต้น (รายได้จากการขาย − ต้นทุนขาย)", "kind": "link", "f": f"[{link_tab}:gp]", "lvl": 1},
+             {"id": "chk_gp", "label": "ตรวจสอบ GP ส่วนงาน − งบ (±1 ล้านบาท)", "kind": "f", "fmt": "check", "style": "check",
+              "f": f"IF(OR([{segs[0]}_gp]=\"\",[rep_gp]=\"\"),\"n/a\",ROUND([seg_gp]-[rep_gp],2))"},
+             ("section", "สัดส่วนรายได้ (Segment Mix % of Sales)")]
+    for s in segs:
+        nm = seg_names.get(s, s).replace("ส่วนงานผลิตและจำหน่าย", "")
+        rows.append({"id": f"{s}_pct", "label": f"สัดส่วน {nm} (%)", "kind": "f", "fmt": "pct", "lvl": 1, "style": "ratio",
+                     "f": f"IFERROR([{s}_rev]/[seg_rev],\"\")"})
+    for s in rows:
+        if isinstance(s, tuple):
+            t.section(s[1]); continue
+        t.add_row(s, facts, "C")
+    return t
+
+
+def build_inventory_tab(model, cols, facts, subtitle):
+    t = model.sheet("INV", "สินค้าคงเหลือ (Inventory)")
+    t.title("สินค้าคงเหลือแยกประเภท (Inventory: RM / WIP / FG) — หมายเหตุประกอบงบ 'สินค้าคงเหลือ'", subtitle,
+            "สุทธิจากค่าเผื่อมูลค่าสุทธิที่จะได้รับ (NRV) | ยอดรวมกระทบกับงบฐานะการเงินทุกงวดก่อนนำเข้า (fs_notes_factory)")
+    t.header(cols)
+    pct = lambda rid, lab: {"id": f"{rid}_pct", "label": lab, "kind": "f", "fmt": "pct", "lvl": 2, "style": "ratio",
+                            "f": f"IFERROR([{rid}]/[inv_total],\"\")"}
+    rows = [("section", "สินค้าคงเหลือสุทธิ (ล้านบาท)"),
+            {"id": "inv_rm", "label": "วัตถุดิบ (Raw materials)", "kind": "in", "key": "inv_rm", "bs": True, "ttm": "last", "lvl": 1},
+            {"id": "inv_wip", "label": "งานระหว่างทำ (WIP)", "kind": "in", "key": "inv_wip", "bs": True, "ttm": "last", "lvl": 1},
+            {"id": "inv_fg", "label": "สินค้าสำเร็จรูป (Finished goods)", "kind": "in", "key": "inv_fg", "bs": True, "ttm": "last", "lvl": 1},
+            {"id": "inv_transit", "label": "สินค้าระหว่างทาง (In transit)", "kind": "in", "key": "inv_transit", "bs": True, "ttm": "last", "lvl": 1},
+            {"id": "inv_total", "label": "รวมสินค้าคงเหลือสุทธิ (ตามหมายเหตุ)", "kind": "in", "key": "inv_total", "bs": True, "ttm": "last",
+             "style": "sub"},
+            {"id": "inv_nrv", "label": "ค่าเผื่อมูลค่าสุทธิที่จะได้รับ (NRV write-down, รวม)", "kind": "in", "key": "inv_total_nrv", "bs": True,
+             "ttm": "last", "lvl": 1},
+            {"id": "inv_bs", "label": "งบฯ: สินค้าคงเหลือ (Balance sheet)", "kind": "link", "f": "[C:inv]", "lvl": 1},
+            {"id": "chk", "label": "ตรวจสอบ หมายเหตุ − งบ = 0.00", "kind": "f", "fmt": "check", "style": "check",
+             "f": "IF(OR([inv_total]=\"\",[inv_bs]=\"\"),\"n/a\",ROUND([inv_total]-[inv_bs],2))"},
+            ("section", "สัดส่วนสินค้าคงเหลือ (% of net inventory)"),
+            pct("inv_rm", "วัตถุดิบ (%)"), pct("inv_wip", "งานระหว่างทำ (%)"), pct("inv_fg", "สินค้าสำเร็จรูป (%)"),
+            ("section", "ความเร็วสินค้าคงคลัง (Days, ฐานต้นทุนขายของงวด × annualised)"),
+            {"id": "dio_rm", "label": "วัตถุดิบ (วัน)", "kind": "f", "fmt": "days", "lvl": 1, "style": "ratio",
+             "f": "IFERROR([inv_rm]/([C:cogs]*{ann})*365,\"\")", "ttm": "none"},
+            {"id": "dio_wipfg", "label": "งานระหว่างทำ + สินค้าสำเร็จรูป (วัน)", "kind": "f", "fmt": "days", "lvl": 1, "style": "ratio",
+             "f": "IFERROR(([inv_wip]+[inv_fg])/([C:cogs]*{ann})*365,\"\")", "ttm": "none"},
+            {"id": "inv_py", "label": "% เติบโตสินค้าคงเหลือ YoY", "kind": "f", "fmt": "pct", "lvl": 2, "style": "growth",
+             "f": "IFERROR([inv_total]/[inv_total@py]-1,\"\")", "ttm": "none"}]
+    for s in rows:
+        if isinstance(s, tuple):
+            t.section(s[1]); continue
+        t.add_row(s, facts, "C")
+    return t
+
+
+FACTORY_NATURE = [("rm", "วัตถุดิบและวัสดุสิ้นเปลืองใช้ไป", "exp_rm"), ("chg", "การเปลี่ยนแปลงในสินค้าสำเร็จรูปและงานระหว่างทำ", "exp_chg_inv"),
+                  ("mold", "ซื้อแม่พิมพ์", "exp_mold"), ("staff", "ค่าใช้จ่ายพนักงาน", "exp_staff"),
+                  ("dep", "ค่าเสื่อมราคาและค่าตัดจำหน่าย", "exp_da"), ("util", "ค่าสาธารณูปโภค", "exp_utilities"),
+                  ("freight", "ค่าขนส่ง", "exp_freight"), ("tech", "ค่าบริการทางเทคนิค", "exp_tech_fee"),
+                  ("dir", "ค่าตอบแทนกรรมการและผู้บริหาร", "exp_directors")]
+
+
+def build_factory_nature_tab(model, cols, facts, subtitle):
+    t = model.sheet("NAT", "ค่าใช้จ่ายตามลักษณะ (Nature)")
+    t.title("ค่าใช้จ่ายตามลักษณะ (Expenses by Nature) — หมายเหตุประกอบงบการเงินประจำปี", subtitle,
+            "ที่มา: หมายเหตุ 'ค่าใช้จ่ายตามลักษณะ' (บริษัทแสดงเฉพาะรายการสำคัญ) | งวดระหว่างกาลไม่เปิดเผยจะเว้นว่าง (ไม่ประมาณการ)")
+    t.header(cols)
+    pct = lambda rid: {"id": f"{rid}_pct", "label": "% ต่อรายได้จากการขาย", "kind": "f", "fmt": "pct", "lvl": 2, "style": "ratio",
+                       "guard": rid, "f": f"IFERROR([{rid}]/[base],\"\")"}
+    rows = [{"id": "base", "label": "ฐานรายได้จากการขาย", "kind": "link", "f": "[A:rev_hosp]", "style": "sub"},
+            {"id": "opex_total", "label": "ต้นทุนขาย + SG&A ตามงบกำไรขาดทุน", "kind": "link", "f": "IFERROR([A:cogs]+[A:sga],\"\")", "lvl": 1},
+            ("section", "รายการค่าใช้จ่ายที่บริษัทเปิดเผย (Disclosed lines)")]
+    for i, (rid, lab, key) in enumerate(FACTORY_NATURE, 1):
+        rows += [{"id": rid, "label": f"{i}. {lab}", "kind": "in", "key": key, "lvl": 1}, pct(rid)]
+    ids = [r for r, _, _ in FACTORY_NATURE]
+    rows += [{"id": "sumd", "label": "รวมรายการที่เปิดเผย", "kind": "f", "style": "sub", "guard": "rm",
+              "f": "+".join(f"N([{r}])" for r in ids)}, pct("sumd"),
+             {"id": "other", "label": "ค่าใช้จ่ายอื่นที่ไม่ได้แยก (คำนวณ = ต้นทุน+SG&A − รายการที่เปิดเผย)", "kind": "f", "lvl": 1,
+              "guard": "rm", "f": "[opex_total]-[sumd]"}, pct("other"),
+             {"id": "total", "label": "รวมต้นทุนและค่าใช้จ่ายดำเนินงาน", "kind": "f", "style": "total", "guard": "rm", "f": "[sumd]+[other]"},
+             {"id": "var_proxy", "label": "ต้นทุนผันแปรโดยประมาณ (วัตถุดิบ + เปลี่ยนแปลงสินค้า + ค่าขนส่ง) % ต่อรายได้", "kind": "f", "fmt": "pct",
+              "lvl": 2, "style": "ratio", "guard": "rm", "f": "IFERROR((N([rm])+N([chg])+N([freight]))/[base],\"\")",
+              "note": "ตัวชี้ operating leverage เบื้องต้น — การแบ่งคงที่/ผันแปรจริงเป็นสมมติฐานของเจ้าของ (phase 4)"},
+             {"id": "staff_py", "label": "% เติบโตค่าใช้จ่ายพนักงาน YoY", "kind": "f", "fmt": "pct", "lvl": 2, "style": "growth",
+              "f": "IFERROR([staff]/[staff@py]-1,\"\")"}]
+    for s in rows:
+        if isinstance(s, tuple):
+            t.section(s[1]); continue
+        t.add_row(s, facts, "C")
+    return t
+
+
+# =============================================================================
 # Project sensitivity
 # =============================================================================
 def build_project_tab(model, asm, name):
@@ -755,7 +960,8 @@ def build_valuation_tab(model, asm):
     row("shares", "จำนวนหุ้น (ล้านหุ้น)", mk.get("shares_mn"), "num", note=mk.get("shares_note", "หุ้นจดทะเบียนใน SET"))
     R = t.rowmap
     row("mcap", "มูลค่าตลาด (Market Cap, ล้านบาท)", f"=B{R['price']}*B{R['shares']}", "num", "f")
-    row("ttm_rev", "รายได้โรงพยาบาล TTM (ล้านบาท)", "=" + C.ref("rev_hosp", TT, "C"), "num", "link")
+    row("ttm_rev", ("รายได้จากการขาย TTM (ล้านบาท)" if getattr(model, "factory", False) else "รายได้โรงพยาบาล TTM (ล้านบาท)"),
+        "=" + C.ref("rev_hosp", TT, "C"), "num", "link")
     row("ttm_np", "กำไรสุทธิบริษัทใหญ่ TTM (ล้านบาท)", "=" + C.ref("np_owners", TT, "C"), "num", "link")
     row("ttm_core", "กำไรปกติ TTM (Core, ล้านบาท)", "=" + C.ref("core_np", TT, "C"), "num", "link")
     row("eps_ttm", "EPS TTM (บาท) = กำไรปกติ TTM / หุ้น", f"=IFERROR(B{R['ttm_core']}/B{R['shares']},\"\")", "eps", "f")
@@ -765,6 +971,22 @@ def build_valuation_tab(model, asm):
     row("net_cash", "เงินสดสุทธิล่าสุด (Net Cash, ล้านบาท)", "=" + C.ref("net_cash", LQ, "C"), "num", "link")
     row("roe_ttm", "ROE TTM (%)", "=" + C.ref("roe", TT, "C"), "pct", "link")
     row("dps_last", "เงินปันผลต่อหุ้นปีล่าสุด (บาท)", mk.get("dps_last_fy"), "eps", note=mk.get("dps_note"))
+
+    if getattr(model, "factory", False) and not v.get("approved"):
+        # factory mode: no default Ke / P/E / weights - the valuation assumptions are the owner's (AGENTS.md roles).
+        # Only today's multiples, computed from the market block and the statements, until valuation.approved = true.
+        t.section("2) ค่าทวีคูณปัจจุบัน (Current Multiples — คำนวณจากราคาและงบ ไม่มีสมมติฐาน)", 5)
+        row("pe_ttm", "P/E ปัจจุบัน (TTM core, เท่า)", f"=IFERROR(B{R['price']}/B{R['eps_ttm']},\"\")", "x", "f")
+        row("pbv_now", "P/BV ปัจจุบัน (เท่า)", f"=IFERROR(B{R['price']}/B{R['bvps']},\"\")", "x", "f")
+        row("ev_now", "EV/EBITDA ปัจจุบัน (เท่า)", f"=IFERROR((B{R['mcap']}-B{R['net_cash']})/B{R['ttm_ebitda']},\"\")", "x", "f")
+        row("yield_last", "อัตราผลตอบแทนปันผลย้อนหลัง (Trailing Yield)", f"=IFERROR(B{R['dps_last']}/B{R['price']},\"\")", "pct2", "f")
+        t.blank()
+        t.text("⚠ ยังไม่มีตารางมูลค่าเหมาะสม / Sensitivity: สมมติฐาน (Ke, P/E, น้ำหนัก, ประมาณการ FY1) เป็นของเจ้าของ — "
+               "ใส่ใน valuation ของ <T>_assumptions.json พร้อม \"approved\": true แล้ว build ใหม่", font=fnt(True, "C00000"), merge_to="K")
+        model.sens_meta = None
+        model.val_partial = True
+        return t
+    model.val_partial = False
 
     t.section("2) สมมติฐานการประเมินมูลค่า (Assumptions)", 5)
     rf, n = dflt("rf", 0.025); row("rf", "อัตราผลตอบแทนพันธบัตร 10 ปี (Rf)", rf, "pct2", note=n)
@@ -899,6 +1121,19 @@ TOC = [
 ]
 
 
+TOC_FACTORY = [
+    ("COVER", "หน้าปกและบทสรุปผู้บริหาร: KPI, สะพานกำไร, ผลตรวจสอบ"),
+    ("C", "งบการเงิน (งบเฉพาะกิจการ — บริษัทไม่มีบริษัทย่อย) รายไตรมาส: กำไรขาดทุน → ฐานะการเงิน → อัตราส่วน → กระแสเงินสด → กระทบยอด + TTM"),
+    ("REV", "รายได้และกำไรขั้นต้นตามส่วนงาน รายไตรมาส (หมายเหตุส่วนงาน) กระทบกับงบ"),
+    ("INV", "สินค้าคงเหลือ วัตถุดิบ / งานระหว่างทำ / สินค้าสำเร็จรูป / NRV กระทบกับงบ"),
+    ("PRJ", "แบบจำลองความอ่อนไหวโครงการ (ถ้ามีใน assumptions)"),
+    ("A", "งบการเงินรายปี + งวดสะสมระหว่างปีเทียบปีก่อน"),
+    ("AREV", "ส่วนงานรายปี"),
+    ("NAT", "ค่าใช้จ่ายตามลักษณะ (วัตถุดิบ พนักงาน ค่าเสื่อม สาธารณูปโภค ค่าบริการทางเทคนิค ...)"),
+    ("VAL", "ข้อมูลตลาดและค่าทวีคูณปัจจุบัน (ตารางมูลค่าเมื่อเจ้าของอนุมัติสมมติฐาน)"),
+]
+
+
 def build_cover(model, asm, fin, meta):
     t = model.tabs["COVER"]
     ws = t.ws
@@ -913,7 +1148,7 @@ def build_cover(model, asm, fin, meta):
                 f"รายไตรมาส {meta['q_first']}–{meta['q_last']} ({meta['nq']} ไตรมาส) และรายปี {meta['y_first']}–{meta['y_last']}",
           fnt(True, "595959", 11))
     ws.merge_cells("A2:D2")
-    t.put("A3", f"กลุ่มโรงพยาบาล: {meta['category']} | ข้อมูลงบถึง {meta['q_last']} | จัดทำ {meta['generated']} | ไฟล์ {meta['file']}",
+    t.put("A3", f"{'กลุ่ม' if model.factory else 'กลุ่มโรงพยาบาล'}: {meta['category']} | ข้อมูลงบถึง {meta['q_last']} | จัดทำ {meta['generated']} | ไฟล์ {meta['file']}",
           fnt(False, NOTE_GREY, 9, True))
     ws.merge_cells("A3:D3")
     t.r = 5
@@ -932,20 +1167,24 @@ def build_cover(model, asm, fin, meta):
     R = V.rowmap
     kpis = [
         ("มูลค่าตลาด (Market Cap, ล้านบาท)", f"={qs(V.name)}!B{R['mcap']}", "num", "ราคา × จำนวนหุ้น (ชีตประเมินมูลค่า)"),
-        ("รายได้โรงพยาบาล TTM (ล้านบาท)", "=" + C.ref("rev_hosp", TT, "C"), "num", "ผลรวม 4 ไตรมาสล่าสุด"),
-        (f"อัตรากำไรขั้นต้นไตรมาสล่าสุด ({meta['q_last']})", "=" + C.ref("gpm", LQ, "C"), "pct", "กำไรขั้นต้น / รายได้โรงพยาบาล"),
+        (("รายได้จากการขาย TTM (ล้านบาท)" if model.factory else "รายได้โรงพยาบาล TTM (ล้านบาท)"), "=" + C.ref("rev_hosp", TT, "C"), "num",
+         "ผลรวม 4 ไตรมาสล่าสุด"),
+        (f"อัตรากำไรขั้นต้นไตรมาสล่าสุด ({meta['q_last']})", "=" + C.ref("gpm", LQ, "C"), "pct",
+         "กำไรขั้นต้น / รายได้จากการขาย" if model.factory else "กำไรขั้นต้น / รายได้โรงพยาบาล"),
         (f"อัตรากำไรสุทธิไตรมาสล่าสุด ({meta['q_last']})", "=" + C.ref("npm", LQ, "C"), "pct", "กำไรสุทธิ / รายได้รวม"),
         ("EBITDA Margin TTM", "=" + C.ref("ebitda_m", TT, "C"), "pct", "EBITDA / รายได้รวม"),
         ("เงินสดสุทธิ (Net Cash, ล้านบาท)", "=" + C.ref("net_cash", LQ, "C"), "num", "เงินสด+เงินลงทุนระยะสั้น − หนี้ − หนี้สินสัญญาเช่า"),
         ("ROE TTM", "=" + C.ref("roe", TT, "C"), "pct", "กำไรสุทธิบริษัทใหญ่ TTM / ส่วนของผู้ถือหุ้นล่าสุด"),
+        *([("วงจรเงินสด ไตรมาสล่าสุด (วัน)", "=" + C.ref("ccc", LQ, "C"), "days", "DSO + DIO − DPO")] if model.factory else []),
         ("ROIC TTM", "=" + C.ref("roic", TT, "C"), "pct", "EBIT หลังภาษี / เงินทุนดำเนินงาน"),
         ("P/E TTM (เท่า)", f"={qs(V.name)}!B{R['pe_ttm']}", "x", "ราคา / EPS กำไรปกติ TTM"),
         ("P/BV (เท่า)", f"={qs(V.name)}!B{R['pbv_now']}", "x", "ราคา / BVPS"),
         ("อัตราผลตอบแทนปันผลย้อนหลัง", f"={qs(V.name)}!B{R['yield_last']}", "pct2", "DPS ปีล่าสุด / ราคา"),
-        ("มูลค่าเหมาะสมถ่วงน้ำหนัก (บาท)", f"={qs(V.name)}!B{R['fair_v']}", "thb", "ถ่วงน้ำหนัก 5 วิธี (ชีตประเมินมูลค่า)"),
-        ("Upside / Downside", f"={qs(V.name)}!B{R['upside']}", "pct", "มูลค่าเหมาะสม / ราคา − 1"),
-        ("สัญญาณ", f"={qs(V.name)}!B{R['verdict']}", "text", "เกณฑ์: >15% น่าสะสม, 0–15% ถือ, <0% แพง"),
     ]
+    if "fair_v" in R:                                # not built in factory mode until the owner approves valuation
+        kpis += [("มูลค่าเหมาะสมถ่วงน้ำหนัก (บาท)", f"={qs(V.name)}!B{R['fair_v']}", "thb", "ถ่วงน้ำหนัก 5 วิธี (ชีตประเมินมูลค่า)"),
+                 ("Upside / Downside", f"={qs(V.name)}!B{R['upside']}", "pct", "มูลค่าเหมาะสม / ราคา − 1"),
+                 ("สัญญาณ", f"={qs(V.name)}!B{R['verdict']}", "text", "เกณฑ์: >15% น่าสะสม, 0–15% ถือ, <0% แพง")]
     model.cover_kpi_rows = []
     for lab, f, fm, note in kpis:
         r = t.r
@@ -1029,7 +1268,7 @@ def build_cover(model, asm, fin, meta):
     t.blank()
     sec("สารบัญและการนำทาง (Table of Contents & Navigation)")
     hdr("ชื่อชีต (Tab)", "", "", "คำอธิบาย / ลิงก์")
-    for k, desc in TOC:
+    for k, desc in (TOC_FACTORY if model.factory else TOC):
         tab = model.tabs.get(k)
         if not tab:
             continue
@@ -1049,10 +1288,27 @@ def build_cover(model, asm, fin, meta):
                          ("A", "bal_check", "งบรวมรายปี: สมการงบดุล"), ("C", "chk_ebit", "งบรวม: EBIT ตรงกับกำไรจากการดำเนินงานในงบ"),
                          ("C", "chk_np", "งบรวม: กำไรสุทธิตรงกับงบ"), ("S", "chk_np", "งบเฉพาะกิจการ: กำไรสุทธิตรงกับงบ"),
                          ("A", "chk_np", "รายปี: กำไรสุทธิตรงกับงบ")]:
-        tab = model.tabs[tk]
+        tab = model.tabs.get(tk)
+        if tab is None:
+            continue
         qc = [c for c in tab.cols if c.kind != "ttm"]
         rng = f"{qs(tab.name)}!{qc[0].letter}{tab.rowmap[rid]}:{qc[-1].letter}{tab.rowmap[rid]}"
+        if model.factory:
+            lab = lab.replace("งบรวม", "งบ").replace("กำไรสุทธิบริษัทใหญ่", "กำไรสุทธิ")
         checks.append((lab, f"=IF(SUMSQ({rng})<0.0001,\"✅ PASS\",\"❌ FAIL\")", "ทุกงวดต้อง = 0.00 (n/a = ข้อมูลไม่ครบ ไม่นับ)"))
+    if model.factory:
+        tab = model.tabs.get("INV")
+        if tab is not None:
+            qc = [c for c in tab.cols if c.kind != "ttm"]
+            rng = f"{qs(tab.name)}!{qc[0].letter}{tab.rowmap['chk']}:{qc[-1].letter}{tab.rowmap['chk']}"
+            checks.append(("สินค้าคงเหลือ: หมายเหตุ = งบฐานะการเงิน", f"=IF(SUMSQ({rng})<0.0001,\"✅ PASS\",\"❌ FAIL\")", "ทุกงวด = 0.00"))
+        for tk in ("REV", "AREV"):
+            tab = model.tabs.get(tk)
+            if tab is not None and "chk_gp" in tab.rowmap:
+                qc = [c for c in tab.cols if c.kind != "ttm"]
+                rng = f"{qs(tab.name)}!{qc[0].letter}{tab.rowmap['chk_gp']}:{qc[-1].letter}{tab.rowmap['chk_gp']}"
+                checks.append((f"{tab.name}: กำไรขั้นต้นส่วนงาน = งบ (±1 ล้านบาท)",
+                               f"=IF(AND(MAX({rng})<=1,MIN({rng})>=-1),\"✅ PASS\",\"❌ FAIL\")", "|ผลต่าง| ≤ 1 ล้านบาท"))
     for tk in ("REV", "AREV"):
         tab = model.tabs.get(tk)
         if tab and "chk" in tab.rowmap:
@@ -1166,7 +1422,7 @@ def build_markdown(model, calc, asm, fin, meta, path):
     L = []
     L.append(f"# {comp.get('name_th', meta['ticker'])} ({meta['ticker']}) — Master Financial Model & Executive Summary")
     L.append(f"**{comp.get('name_en', '')} | SET: {meta['ticker']} | กลุ่ม: {meta['category']}**\n")
-    L.append(f"* ไฟล์ Excel คู่กัน: `{meta['file']}` (10 ชีต, สูตรคำนวณสด)")
+    L.append(f"* ไฟล์ Excel คู่กัน: `{meta['file']}` ({len(model.wb.worksheets)} ชีต, สูตรคำนวณสด)")
     L.append(f"* ช่วงข้อมูล: รายไตรมาส {meta['q_first']}–{meta['q_last']} | รายปี {meta['y_first']}–{meta['y_last']} + งวดสะสมล่าสุด")
     L.append(f"* จัดทำ: {meta['generated']} | หน่วย: ล้านบาท ยกเว้นที่ระบุ\n")
     L.append("---\n")
@@ -1199,8 +1455,27 @@ def build_markdown(model, calc, asm, fin, meta, path):
     L.append("\n---\n")
     # ---------------- 2 Financial tables
     L.append("## 2. โครงสร้างตารางทางการเงินตามลำดับชั้น (Hierarchical Financial Statements)\n")
-    L.append("### 2.1 งบรวมรายไตรมาส (Consolidated)\n")
+    L.append("### 2.1 งบการเงินรายไตรมาส (งบเฉพาะกิจการ — บริษัทไม่มีบริษัทย่อย)\n" if model.factory else "### 2.1 งบรวมรายไตรมาส (Consolidated)\n")
     L.append(md_tab_table(model, calc, "C"))
+    if model.factory:
+        L.append("\n### 2.2 ส่วนงานรายไตรมาส (Segments)\n")
+        L.append(md_tab_table(model, calc, "REV"))
+        L.append("\n### 2.3 สินค้าคงเหลือ (Inventory)\n")
+        L.append(md_tab_table(model, calc, "INV"))
+        L.append("\n### 2.4 งบการเงินรายปี (Annual)\n")
+        L.append(md_tab_table(model, calc, "A", split=99))
+        L.append("\n### 2.5 ส่วนงานรายปี\n")
+        L.append(md_tab_table(model, calc, "AREV", split=99))
+        L.append("\n### 2.6 ค่าใช้จ่ายตามลักษณะ (Expenses by Nature)\n")
+        L.append(md_tab_table(model, calc, "NAT", split=99))
+        L.append("\n---\n")
+    else:
+        md_hospital_tables(model, calc, L)
+    md_valuation(model, calc, asm, L)
+    md_qa(model, calc, fin, meta, L, path)
+
+
+def md_hospital_tables(model, calc, L):
     L.append("\n### 2.2 งบเฉพาะกิจการ vs บริษัทย่อย (Parent vs Subsidiaries)\n")
     keep = ["rev_hosp", "gp", "gpm", "div_inc", "ebit", "np", "npm", "total_assets", "total_equity", "bal_check", "chk_np"]
     L.append("**งบเฉพาะกิจการ (Separate)**\n")
@@ -1217,9 +1492,22 @@ def build_markdown(model, calc, asm, fin, meta, path):
     L.append("\n### 2.6 ค่าใช้จ่ายตามลักษณะ (Expenses by Nature)\n")
     L.append(md_tab_table(model, calc, "NAT", split=99))
     L.append("\n---\n")
-    # ---------------- 3 Valuation
+
+
+def md_valuation(model, calc, asm, L):
+    V = model.tabs["VAL"]
     L.append("## 3. ตารางประเมินมูลค่าหุ้น (Valuation Matrix) และ Sensitivity Analysis\n")
     R = V.rowmap
+    if getattr(model, "val_partial", False):
+        L.append("| รายการ | ค่า | หมายเหตุ |\n| :--- | ---: | :--- |")
+        for rid, fm in [("price", "thb"), ("shares", "num"), ("mcap", "num"), ("ttm_np", "num"), ("ttm_core", "num"), ("eps_ttm", "eps"),
+                        ("bvps", "eps"), ("ttm_ebitda", "num"), ("ttm_fcf", "num"), ("net_cash", "num"), ("roe_ttm", "pct"),
+                        ("dps_last", "eps"), ("pe_ttm", "x"), ("pbv_now", "x"), ("ev_now", "x"), ("yield_last", "pct2")]:
+            r = R[rid]
+            L.append(f"| {V.ws[f'A{r}'].value} | {fmt_md(calc.get(V.name, f'B{r}'), fm)} | {V.ws[f'C{r}'].value or ''} |")
+        L.append("\n> ⚠ ยังไม่มีตารางมูลค่าเหมาะสม: สมมติฐานมูลค่าเป็นของเจ้าของ (valuation.approved = true ใน assumptions)\n")
+        L.append("\n---\n")
+        return
     L.append("### 3.1 ฐานตัวเลขและสมมติฐาน\n")
     L.append("| รายการ | ค่า | หมายเหตุ |\n| :--- | ---: | :--- |")
     for rid, fm in [("price", "thb"), ("shares", "num"), ("mcap", "num"), ("ttm_np", "num"), ("ttm_core", "num"), ("eps_ttm", "eps"),
@@ -1274,6 +1562,10 @@ def build_markdown(model, calc, asm, fin, meta, path):
         L.append("\n| บาท/วันนอน | " + " | ".join(f"{x:,}" for x in pm["rpb"]) + " |\n| :--- | " + " | ".join("---:" for _ in pm["rpb"]) + " |")
         L.append("| **Occupancy คุ้มทุน** | " + " | ".join(fmt_md(calc.get(P.name, f"{num2col(j + 2)}{be}"), "pct") for j in range(len(pm["rpb"]))) + " |")
     L.append("\n---\n")
+
+
+def md_qa(model, calc, fin, meta, L, path):
+    cov = model.tabs["COVER"]
     # ---------------- 4 QA
     L.append("## 4. การตรวจสอบคุณภาพแบบจำลองและแหล่งข้อมูล (QA & Provenance)\n")
     L.append("| การตรวจสอบ | ผล |\n| :--- | :---: |")
@@ -1318,8 +1610,14 @@ def next_version(outdir, ticker, force=None):
 
 
 def build(fin, asm, outdir, nq=14, version=None):
+    global LABEL_FN
     ticker = fin["ticker"]
     facts = Facts(fin, asm)
+    LABEL_FN = None
+    if facts.factory:
+        import fiscal                                   # non-December year end: 'FY2568 (เม.ย.68–มี.ค.69)' (memory.md L17)
+        if fiscal.fy_end_month(ticker) != 12:
+            LABEL_FN = lambda per: fiscal.display(ticker, fiscal.from_key(per))
     cat = int(asm.get("category", 3))
     has_sso = cat == 2 or bool(asm.get("has_sso"))
     warnings = []
@@ -1348,23 +1646,27 @@ def build(fin, asm, outdir, nq=14, version=None):
         y -= 1
     acols = []
     for i, y in enumerate(fys):
-        acols.append(Col(num2col(i + 2), f"FY{y}", f"ปี {y + 543}", 1, "q", py=num2col(i + 1) if i >= 1 else None))
+        acols.append(Col(num2col(i + 2), f"FY{y}", th_p(f"FY{y}") if LABEL_FN else f"ปี {y + 543}", 1, "q", py=num2col(i + 1) if i >= 1 else None))
     if lqn != 4:
         m = 3 * lqn
         ip = f"{ly}Q1" if lqn == 1 else f"{m}M{ly}"
         ipp = f"{ly - 1}Q1" if lqn == 1 else f"{m}M{ly - 1}"
         n = len(acols)
-        acols.append(Col(num2col(n + 2), ipp, f"{m}M/{ly - 1 + 543}", 12 / m, "i", bs_per=f"{ly - 1}Q{lqn}"))
-        acols.append(Col(num2col(n + 3), ip, f"{m}M/{ly + 543}", 12 / m, "i", bs_per=f"{ly}Q{lqn}", py=num2col(n + 2)))
+        acols.append(Col(num2col(n + 2), ipp, th_p(ipp) if LABEL_FN else f"{m}M/{ly - 1 + 543}", 12 / m, "i", bs_per=f"{ly - 1}Q{lqn}"))
+        acols.append(Col(num2col(n + 3), ip, th_p(ip) if LABEL_FN else f"{m}M/{ly + 543}", 12 / m, "i", bs_per=f"{ly}Q{lqn}",
+                         py=num2col(n + 2)))
     for c in acols:
         if c.kind == "q":
             c.bs_per = c.per
     # ---------------- model
     model = Model()
+    model.factory = facts.factory
     model.ttm_letter, model.last_q_letter = ttm_letter, qcols[-1].letter
     comp = asm.get("company", {})
     cover = model.sheet("COVER", "หน้าปก (Cover & Summary)")
     sub = f"{comp.get('name_th', ticker)} ({ticker}) | {th_q(quarters[0])} – {th_q(quarters[-1])} ({len(quarters)} ไตรมาส) + TTM"
+    if facts.factory:
+        return build_factory(fin, asm, outdir, version, facts, model, quarters, qcols_ttm, acols, fys, sub, warnings)
     build_statement_tab(model, "C", "งบรวม (Consolidated)", "งบการเงินรวม (Consolidated Financial Statements) — รายไตรมาส", sub,
                         qcols_ttm, facts, "C", has_sso)
     build_statement_tab(model, "S", "งบเฉพาะกิจการ (Separate)", "งบการเงินเฉพาะกิจการ (Separate / Parent Company) — รายไตรมาส", sub,
@@ -1435,6 +1737,69 @@ def build(fin, asm, outdir, nq=14, version=None):
     return xlsx, md, errors, meta, model, calc
 
 
+def build_factory(fin, asm, outdir, version, facts, model, quarters, qcols_ttm, acols, fys, sub, warnings):
+    """factory mode (phase 3c): single-entity statements (no Separate / Subsidiaries tabs - owner 26 Nov 2569), segment,
+    inventory and nature tabs from fs_notes_factory, valuation only with owner-approved assumptions."""
+    ticker = fin["ticker"]
+    comp = asm.get("company", {})
+    build_statement_tab(model, "C", "งบการเงิน (Statements)", "งบการเงิน (งบเฉพาะกิจการ — บริษัทไม่มีบริษัทย่อย) — รายไตรมาส", sub,
+                        qcols_ttm, facts, "C", False)
+    segs = fin.get("segments") or {}
+    src = "ที่มา: หมายเหตุประกอบงบ 'ข้อมูลทางการเงินจำแนกตามส่วนงาน' (กระทบยอดกับรายได้จากการขายก่อนนำเข้า)"
+    build_segment_tab(model, "REV", "ส่วนงาน (Segments)", "รายได้และกำไรขั้นต้นตามส่วนงาน รายไตรมาส (Quarterly Segments)", qcols_ttm,
+                      facts, "C", segs, src)
+    build_inventory_tab(model, qcols_ttm, facts, sub)
+    asub = f"{comp.get('name_th', ticker)} ({ticker}) | " + " / ".join(c.label for c in acols)
+    build_statement_tab(model, "A", "งบรายปี (Annual)", f"งบการเงินรายปี {len(fys)} ปี + งวดสะสมล่าสุด (Annual)", asub, acols, facts, "C", False)
+    order = ["COVER", "C", "REV", "INV"]
+    if asm.get("project"):
+        build_project_tab(model, asm, "วิเคราะห์โครงการ (Sensitivity)")
+        order.append("PRJ")
+    build_segment_tab(model, "AREV", "ส่วนงานรายปี (Annual Seg)", "รายได้และกำไรขั้นต้นตามส่วนงาน รายปี (Annual Segments)", acols, facts,
+                      "A", segs, src)
+    build_factory_nature_tab(model, acols, facts, asub)
+    build_valuation_tab(model, asm)
+    order += ["A", "AREV", "NAT", "VAL"]
+    model.wb._sheets = [model.tabs[k].ws for k in order]
+    core = ["rev_hosp", "cogs", "selling", "admin", "np_owners", "total_assets", "total_liab", "total_equity", "cash", "cfo"]
+    gaps = [f"C:{k}@{th_q(q)}" for k in core for q in quarters if facts.get("C", k, q)[0] is None]
+    if not segs:
+        warnings.append("ไม่มีข้อมูลส่วนงานใน financials.json — ชีตส่วนงานว่าง")
+    if not asm.get("executive_summary"):
+        warnings.append("executive_summary ว่าง — Cover ยังไม่มีบทวิเคราะห์เชิงคุณภาพ")
+    if model.val_partial:
+        warnings.append("valuation ยังไม่ได้รับอนุมัติ (valuation.approved) — ชีตประเมินมูลค่ามีเฉพาะข้อมูลตลาดและค่าทวีคูณปัจจุบัน")
+    if (asm.get("market") or {}).get("price") is None:
+        warnings.append("market.price ว่าง — P/E, P/BV, yield คำนวณไม่ได้")
+    ver = next_version(outdir, ticker, version)
+    fname = f"{ticker}_finance_model_v{ver}"
+    meta = {"ticker": ticker, "q_first": th_q(quarters[0]), "q_last": th_q(quarters[-1]), "nq": len(quarters),
+            "y_first": acols[0].label, "y_last": acols[-1].label, "category": asm.get("industry", "โรงงาน / การผลิต"),
+            "generated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "file": fname + ".xlsx",
+            "gaps": (f"{len(gaps)} ช่อง — " + ", ".join(gaps[:12]) + (" ..." if len(gaps) > 12 else "")) if gaps else "ไม่มี",
+            "warnings": warnings}
+    build_cover(model, asm, fin, meta)
+    for ws in model.wb.worksheets:
+        ws.sheet_properties.tabColor = {"หน้าปก (Cover & Summary)": "1F4E79", "ประเมินมูลค่า (Valuation)": "C00000"}.get(ws.title, "2F5496")
+        if ws.title not in ("หน้าปก (Cover & Summary)", "ประเมินมูลค่า (Valuation)") and LABEL_FN:
+            ws.row_dimensions[5].height = 30            # two-line headers 'FY2568 (เม.ย.68–มี.ค.69)'
+            for c in ws[5]:
+                c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    xlsx = os.path.join(outdir, fname + ".xlsx")
+    model.wb.save(xlsx)
+    calc = CalcWB(model.cells)
+    errors = []
+    for sh, cells in model.cells.items():
+        for addr, v in cells.items():
+            if isinstance(v, str) and v.startswith("="):
+                val = calc.get(sh, addr)
+                if isinstance(val, XLError) and val.code != "n/a":
+                    errors.append(f"{sh}!{addr} {val.code} {v[:80]}")
+    md = os.path.join(outdir, fname + ".md")
+    build_markdown(model, calc, asm, fin, meta, md)
+    return xlsx, md, errors, meta, model, calc
+
+
 def init_assumptions(fin, set_path, out):
     """Scaffold an assumptions file with market data pulled from the SET factsheet; the agent fills the rest."""
     mk = {}
@@ -1453,12 +1818,17 @@ def init_assumptions(fin, set_path, out):
                 y = a["endOperation"][:4]
                 yr[y] = yr.get(y, 0) + a["dividend"]
         # last COMPLETE fiscal year = latest year that already has a dividend covering up to December
+        import fiscal
+        fye = "%02d" % fiscal.fy_end_month(fin.get("ticker", ""))          # TMW: dividends cover to 31 Mar
         complete = {a["endOperation"][:4] for a in ca if a.get("caType") == "XD" and a.get("dividend")
-                    and (a.get("endOperation") or "")[5:7] == "12"}
+                    and (a.get("endOperation") or "")[5:7] == fye}
         if yr:
             last = max(complete) if complete else max(yr)
             mk["dps_last_fy"] = round(yr[last], 4)
             mk["dps_note"] = f"รวมปันผลจากผลประกอบการปี {int(last) + 543} (SET corporate actions)"
+            if fye != "12":                              # name the fiscal year by the company label (memory.md L17)
+                be = fiscal.quarter_of(fin.get("ticker", ""), datetime.date(int(last), int(fye), 28))[1]
+                mk["dps_note"] = f"รวมปันผลจากผลประกอบการ {fiscal.display(fin.get('ticker', ''), 'FY-%d' % be)} (SET corporate actions)"
         comp = {"name_th": ov.get("name", ""), "name_en": ""}
     tpl = {
         "company": comp, "category": 3, "has_sso": False,

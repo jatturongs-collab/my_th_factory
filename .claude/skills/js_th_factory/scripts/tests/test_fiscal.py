@@ -128,3 +128,12 @@ class TmwLake(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Display(unittest.TestCase):                   # memory.md L17
+    def test_month_ranges(self):
+        self.assertEqual(fiscal.display("TMW", "FY-2568", T), "FY2568 (เม.ย.68–มี.ค.69)")
+        self.assertEqual(fiscal.display("TMW", "Q2-2569", T), "Q2/2569 (ก.ค.–ก.ย.69)")
+        self.assertEqual(fiscal.display("TMW", "6M-2569", T), "6M/2569 (เม.ย.–ก.ย.69)")
+        self.assertEqual(fiscal.from_key("FY2025"), "FY-2568")
+        self.assertEqual(fiscal.from_key("2026Q2"), "Q2-2569")

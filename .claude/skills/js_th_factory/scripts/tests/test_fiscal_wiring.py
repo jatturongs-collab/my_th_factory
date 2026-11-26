@@ -56,6 +56,13 @@ class Annual(unittest.TestCase):
         self.assertIn("2026-08-01", why[0])
 
 
+class SeedFolderYear(unittest.TestCase):
+    def test_fs3_label(self):                 # SET folder year = BE year the fiscal year ends (L14)
+        import lake_gap as G
+        self.assertEqual(G.fs3_label("TMW", 2569), 2568)
+        self.assertEqual(G.fs3_label("RJH", 2568), 2568)
+
+
 class NotesPriorYearEnd(unittest.TestCase):
     def test_march_prior(self):
         import notes_q as N

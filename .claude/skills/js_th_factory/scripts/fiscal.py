@@ -171,6 +171,42 @@ def same_period_labels(label):
     return {"Q%d-%d" % (q, be)}
 
 
+# ------------------------------------------------------------------ display (memory.md L17)
+TH_ABBR = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
+
+
+def from_key(key):
+    """json period key (company label, CE) -> label: 2026Q2 -> Q2-2569, FY2025 -> FY-2568, 6M2026 -> 6M-2569"""
+    m = re.fullmatch(r"(\d{4})Q([1-4])", key)
+    if m:
+        return "Q%s-%d" % (m.group(2), int(m.group(1)) + BE)
+    m = re.fullmatch(r"FY(\d{4})", key)
+    if m:
+        return "FY-%d" % (int(m.group(1)) + BE)
+    m = re.fullmatch(r"([369])M(\d{4})", key)
+    if m:
+        return "%sM-%d" % (m.group(1), int(m.group(2)) + BE)
+    raise ValueError("period key not understood: %r" % key)
+
+
+def window(ticker, label, table=None):
+    """any label incl. 6M-2569 / 9M-2569 (YTD from the fiscal year start) -> (first day, last day)"""
+    m = re.fullmatch(r"([369])M-(25\d\d)", label)
+    if m:
+        n, be = int(m.group(1)), int(m.group(2))
+        return fy_window(ticker, be, table)[0], quarter_window(ticker, n // 3, be, table)[1]
+    return period_window(ticker, label, table)
+
+
+def display(ticker, label, table=None):
+    """'FY-2568' -> 'FY2568 (เม.ย.68–มี.ค.69)'; 'Q2-2569' -> 'Q2/2569 (ก.ค.–ก.ย.69)'; '6M-2569' -> '6M/2569 (เม.ย.–ก.ย.69)'"""
+    s, e = window(ticker, label, table)
+    yy = lambda d: "%02d" % ((d.year + BE) % 100)
+    rng = "%s%s–%s%s" % (TH_ABBR[s.month - 1], yy(s) if s.year != e.year else "", TH_ABBR[e.month - 1], yy(e))
+    head = label.replace("FY-", "FY").replace("-", "/")
+    return "%s (%s)" % (head, rng)
+
+
 # ------------------------------------------------------------------ annual cycle (Mode 1)
 def annual_open(ticker, fy_be, table=None):
     """day the annual deep-dive for FY-<fy_be> opens: 1st day of the month ANNUAL_LAG_MONTHS+1 after FY end."""
