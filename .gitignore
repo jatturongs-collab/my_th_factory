@@ -1,0 +1,12 @@
+# secrets
+.env
+*.env
+# outputs (regenerable, large) - data lake lives outside this repo
+work/
+reports/
+# python / temp
+__pycache__/
+*.pyc
+*.tmp
+~$*
+.pytest_cache/

@@ -1,0 +1,6 @@
+{
+ "work_root": "D:/.AI/my_project/my_th_factory/work",
+ "reports_root": "D:/.AI/my_project/my_th_factory/reports",
+ "nlm_max_parallel": 3,
+ "note": "Forked from js_th_hospital 26 Nov 2569. AI_ROOT (env) stays C:\\ai for sector, peer and factsheet data; stock folders may live under work_root. Fiscal year-end month per stock: mydata_bot config/fiscal_year_end.csv (read by fiscal.py, phase 2)."
+}

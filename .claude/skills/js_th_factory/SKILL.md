@@ -1,0 +1,119 @@
+---
+name: js_th_factory
+description: WORK IN PROGRESS (phase 1 of 6, forked 26 Nov 2569 - do not run for reports yet). Deep-dive of a SET/mai-listed Thai factory or manufacturing stock (TMW, UTP, TOG, HTECH, TRT ...) from the data lake - 10-tab model, K. Pop five-phase annual deep-dive (S0-S9) and quarterly update, with operating-leverage analysis, non-calendar fiscal years, every number sourced. Thai factory stocks only.
+---
+
+# js_th_factory (SET/mai factory stocks) - WORK IN PROGRESS
+
+> **Status 26 Nov 2569: phase 1 = verbatim fork of `js_th_hospital`.** Everything below this banner is still the
+> hospital text and hospital logic (SSO, beds, OPD/IPD, December year end). Do not run it on a factory stock until
+> phase 2 (`fiscal.py`, FISCAL check, Thai-before-English FS rule) and phase 3 (S1 model) are done.
+> Plan and phase status: `D:\.AI\my_project\my_th_factory\doc\BLUEPRINT.md` §5.
+
+Forked from `D:\.AI\my_project\my_th_hospital\.claude\skills\js_th_hospital\` (26 Nov 2569).
+Root rules: `D:\.AI\my_project\my_th_factory\AGENTS.md` (Thai replies, never invent numbers, owner decides).
+
+## Standing principles (never drop)
+- Owner's 3 principles: `references/analyst_playbook.md` §1c - (1) margin ladder, (2) read mix before volume, (3) SSO is also a funnel.
+- Revenue splits: dimensions D1-D7 in `references/hospital_taxonomy.md`, reading rules `analysis_rules.md` §3e, the stock's own lines (with lake file:line) in `references/revenue_presentation.md` - read its section before `mix_notes`.
+- K. Pop model: phases **Investment, Cost peak, Harvest, Late harvest, Saturation**; value on normal profit; downside
+  test = what is left if the thesis fails; upside = profit after operating leverage x fair P/E. CAPM / payout scenarios =
+  analyst overlay, labelled. Detail: `SKILL_legacy.md`, `references/deepdive_rules.md`.
+- A script computes every number; the AI writes reasons with `src`. `check` must end `RESULT: CLEAN`.
+- Checklist `owner` items (b5, p3, t2-t4, g1-g3) are never answered by the AI.
+
+## Paths
+| What | Where |
+|---|---|
+| Lake (Tier 1/2/3, `scripts/tiers.py`) | `D:\data_lake\TH\<T>\` filings, transcripts (+ `transcripts\cv\`), references (+ `guru\<name>\`, `thesis.md`) |
+| Seed (read only) | `G:\My Drive\00_AI_Project\Thstock\<T>\` - only what the lake lacks (factsheet, Oppday PDFs, md/quarter, assumptions) |
+| Work folder | `D:\.AI\my_project\my_th_factory\work\<T>\` (rebuildable; `_ADAPTER.json` says where each file came from) |
+| Reports | `D:\.AI\my_project\my_th_factory\reports\<T>\` (versions, FACTS, nlm_qa, gate notes) |
+| Settings | `js_config.json` here; `D:\.AI\mydata_bot\config\config.json` |
+
+`AI_ROOT` must be `C:\ai` (sector, peer, factsheet data). If a script prints STOP, ask the owner; never guess.
+Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `python -X utf8 ...`, `W=D:\.AI\my_project\my_th_factory\work\<T>`.
+
+## Pipeline
+| Stage | Do | Tokens |
+|---|---|---|
+| S0 | `lake_adapter.py <T>` - build/refresh `work\<T>\` (lake FS + MD&A + One Report + gurus over the Thstock seed; `lake_gap.py` writes `work\<T>\_LAKE_GAP.md` = what still came from outside the lake). Then `source_ledger.py <T> <latest Q>` -> `reports\<T>\sources_used_<Q>.md`: show the owner the list, flags and the Lake gaps section before writing; never search other folders for a gap - the owner fixes the fetch chain (read project `memory.md` first) | 0 |
+| S1 | Only if the workbook is needed or stale: `extract_financials.py`, `build_finance_sheet.py`, `check_workbook.py` until CLEAN (`references/workflow_finance_sheet.md`) | 0 |
+| S2 | `deepdive.py data --stock-dir "$W" --ticker <T>` -> read the digest (about 4k tokens). Note ROOTS and INCOMPLETE INPUTS lines. Then `preflight.py <T> <Q>` (9 checks for this ticker only: STALE, MISSING, PRICE (incl. prices quoted in the narrative), VALUATION, THESIS, WORK<PUB, LEDGER, ORIGIN, CHARS; result also in `reports\<T>\preflight_<Q>.md`). FAIL -> stop, show the owner the table, fix the data or the owner writes `reports\<T>\waivers.md` (the AI never writes it; a hook blocks it). `render` and `deepdive_workbook.py` run the same gate and refuse on FAIL | low |
+| S3 | **NotebookLM Q&A** with `references/question_bank_hospital.md` -> `reports\<T>\nlm_qa.md`. Ask only what the digest lacks; max 3 in flight. **Do not read One Report / MD&A / Oppday files whole**; open a cited page only to verify a number that drives a conclusion | medium |
+| S4 | `guru_digest.py <T>` -> for each guru marked NEW/STALE, read his files once, write `references\guru\<name>\DIGEST.md` (<= 60 lines, file:line, labelled opinion), then `--stamp <name>`. OK = read DIGEST only | 0 if cached |
+| S5 | `build_facts.py <T>` -> `reports\<T>\<T>-FACTS.md`. Append verified NotebookLM figures under its NotebookLM block | 0 + small |
+| S6 | **Waves** (below) -> `merge_lanes.py <T>` -> `work\<T>\report\<T>_deepdive_narrative.json` | medium |
+| S7 | Fill use/how/why in the ledger, `source_ledger.py <T> <Q> --check` must say OK -> `deepdive.py check` until CLEAN -> `deepdive.py render` (refuses unless preflight passes) (next free version) -> `deepdive_workbook.py --stock-dir "$W" --ticker <T>` -> `lake_adapter.py <T> --publish` | 0 |
+| S8 | Gates: `references/gates.md` (critic + omission every run; redteam only when asked). One fix round | low-medium |
+| S9 | Thesis: update `D:\data_lake\TH\<T>\references\thesis.md` (template `assets/thesis_TEMPLATE.md`): evidence, kill-criteria status, next-quarter expectation written **before** results, one change-log line. Show the owner the diff; owner approves | low |
+
+## Two report modes (entry point `js_report.py`)
+| Mode | When | Command |
+|---|---|---|
+| 1 annual = the deep-dive above (S0-S9) | initial coverage, or once a year from 1 May (cycle = BE year, open 1 May to 30 Apr) after the One Report + FY statements/notes are in the lake | `js_report.py --mode annual --ticker <T> status\|data\|check\|render\|publish` - `status` shows the gate; NOT DUE = exit 3, `--force` only when the owner asks |
+| 2 quarterly | every quarter after FS + MD&A are out | `js_report.py --mode quarterly --ticker <T> --quarter 2569Q3 status\|data\|check\|render\|publish` |
+
+Mode 2 flow (low tokens; `deepdive.py` is not used):
+1. S0 `lake_adapter.py <T>`, then `js_report.py ... status` - banner from `quarter_sources.py`: FS (statements + notes)
+   and MD&A missing = STOP (ask the owner); Oppday slides / transcript missing = `[FLAG: Missing Oppday ...]` with the
+   metrics that will be absent. MD&A rule = lake_adapter's: drop the English twin when a Thai file exists, then
+   highest `_vN`, then latest date.
+2. `... data` -> `work\<T>\report\<T>_quarterly_data_<Q>.json` + digest (`quarterly.py`, numbers from
+   `snapshot.build_pack` data layer only; snapshot render untouched). Read the INTEGRITY lines: `stop` = ask the owner.
+   Notes the snapshot reader cannot parse (unnumbered headings, prose commitments) come from `notes_q.py` on the lake file.
+3. Write `work\<T>\report\<T>_quarterly_narrative_<Q>.json` per `references/quarterly_narrative_schema.md`
+   (MD&A for reasons, transcript passages in the pack for Tier 2, thesis.md for K1..Kn, and every file in the pack's
+   `external.items` - broker / guru / ThaiVI / CV after the quarter end, listed by `external_sources.py`, memory.md L12).
+   Do not open other files. Each external claim: confirmed / differs / unverified (-> watchlist `ext`) / gap (-> where it goes).
+4. `... check` until CLEAN -> `... render` (refuses on STOP, on the preflight subset STALE/MISSING/THESIS/LEDGER/CHARS,
+   or a dirty narrative; never overwrites a version; no narrative = labelled automatic placeholders) -> `... publish`.
+5. S9 thesis update stays the owner's call.
+Report sections: 1 sources + data-quality flags, 2 verdict + kill criteria, 3 P&L YoY/QoQ/YTD (+ seasonality note),
+4 mix + margin ladder, 5 operating leverage / cash / receivables / accrued SSO / capex commitments, 6 Oppday (Tier 2),
+7 watchlist, 8 after-quarter cross-check (CV Tier 2; broker / ThaiVI / guru Tier 3; no target prices). Tests: `python -X utf8 -m pytest -q tests/` from `scripts\`.
+
+## S6 waves (one message, 3 writers in parallel, each writes once - no full rewrite)
+Inputs for every writer, and nothing else: S2 digest (save it to `reports\<T>\digest.txt`), `<T>-FACTS.md`, `nlm_qa.md`,
+guru `DIGEST.md`s, `thesis.md`, `references/deepdive_narrative_schema.md`, the previous narrative (for style), and
+`assets/VIH_deepdive_narrative_example.json`. Writers must not open lake source files.
+
+| Lane | Keys -> `work\<T>\report\_lane_<X>.json` |
+|---|---|
+| A business & capacity | `sector_view`, `mix_notes`, `capacity`, `lifecycle`, `case_studies` |
+| B moat & road | `moats`, `team`, `peers_notes`, `management`, `guidance`, `roadmap`, `tailwinds`, `headwinds` |
+| C judgement | `pop_view` (one row per guru, `who`), `expectation`, `pivot`, `transformation`, `scorecard`, `pop_checklist` (doc items b1-b4, b6, c4, k3, t1: pass/fail/unsure + src - none left blank), `pending`, `conflicts`, `explanations` |
+| P parent (you, after A-C) | `headline`, `summary`, `verdict`, `external` |
+
+Every number either appears in the digest/FACTS or carries `src`; computed figures say how. Unknown = say not disclosed.
+
+## Files
+- New: `scripts/lake_adapter.py`, `intake_extras.py` (copy CV / guru files into the lake with standard names),
+  `guru_digest.py`, `build_facts.py`, `merge_lanes.py`; Mode 2: `js_report.py`, `quarter_sources.py`, `quarterly.py`,
+  `render_quarterly.py`, `notes_q.py`, `external_sources.py`, `tests/`, `references/quarterly_narrative_schema.md`;
+  `references/question_bank_hospital.md`, `gates.md`;
+  `assets/thesis_TEMPLATE.md`; `js_config.json`.
+- Changed: `scripts/snapshot.py` `check_stock_dir` also accepts `work_root`.
+- Unchanged from the legacy skill: all other scripts, references, assets.
+
+## Lessons from the first run (RJH v11-v12, 17 Nov 2569)
+Cross-hospital lessons live in the project `memory.md` (read it before each run; L7 = every mistake becomes a check,
+L8 = enforce by script, lessons only in memory.md). The notes below are skill-mechanics only.
+- `work\` holds no old report versions: render with `--version <last in reports\<T>\ + 1>`, never the default.
+- S1 is needed for the workbook (`build_finance_sheet.py build -f ... -a ... -o <work report> -v <N>`).
+- NotebookLM answers are long: `nlm_ask.py` now asks for <= 15 lines. If `nlm_qa.md` is still > 60 KB, condense it into
+  `nlm_brief.md` (figures marked ✓ only after grepping `_nlm_staged\`) before the writers start; writers read the brief.
+- Writer prompt: `reports\<T>\_writer_brief.md` (copy from RJH and change ticker/period). Fixed-string fields
+  (`headline`, `pivot.title`, `scorecard.*`) take no `src`: keep numbers there that are in the digest, or none.
+- Script-made labels (LIFECYCLE rule, PEG, value scenarios in `<T>_assumptions.json`) use the last full year; when a
+  newer quarter contradicts them, explain it in the narrative and §15. Updating `<T>_assumptions.json` is the owner's call.
+- S9: before writing "ต้องถาม" / "?" in thesis.md, grep `nlm_brief.md` / `nlm_qa.md` first (RJH v11 left K3, K6
+  open although L0-4/L0-5/L0-6 had answered them). Ask NotebookLM only for what is truly missing.
+- Owner-approved `<T>_assumptions.json` lives in `reports\<T>\` and S0 copies it over the Thstock one (never edit the
+  work copy only). `valuation.downside.np` = "thesis fails" profit (overrides the -10% shock); `deepdive_val` warns
+  when downside EPS > FY1 EPS. Peers that have not filed the latest quarter fall back one quarter for P/E.
+- Price: S0 copies mydata_bot `data\staging\<T>\md\factsheets\` into `work\<T>\set\factsheet\`; `snapshot.market_info`
+  uses the factsheet price when it is newer than `market.as_of` in the assumptions (shares, DPS stay the owner's).
+- S0 never replaces a work file newer than its Thstock seed (RJH 18 Nov: an older seed overwrote the v12 narrative;
+  restored from `reports\<T>\<T>_deepdive_narrative_<stamp>.json`).
+- Extractor fixed for xlsx-derived lake statements ("ส่วนที่เป็นของบริษัทใหญ่", "เงินสดจ่ายซื้อที่ดิน อาคารและอุปกรณ์").

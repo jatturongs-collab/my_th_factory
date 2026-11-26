@@ -1,0 +1,83 @@
+# Blueprint — my_th_factory (วิเคราะห์หุ้นโรงงานไทย)
+
+ภาพรวมว่าระบบต่อกันอย่างไร ความรู้อยู่ที่ไหน และบทเรียนเดินทางอย่างไร
+กฎที่ต้องทำตามอยู่ที่ `AGENTS.md`; เอกสารนี้อธิบาย ไม่ได้ออกกฎใหม่ อัปเดต 26 พ.ย. 2569
+ต้นแบบ: `D:\.AI\my_project\my_th_hospital\doc\BLUEPRINT.md` (fork 26 พ.ย. 2569)
+
+---
+
+## 1. โซน
+
+| โซน | ที่อยู่ | หน้าที่ |
+|---|---|---|
+| Data lake | `D:\data_lake\TH\<T>\` | เอกสารต้นฉบับ: `filings\` (Tier 1), `transcripts\` (+`cv\`, Tier 2), `references\` (Tier 3, `guru\`, `thesis.md`, `source_notes.md`) |
+| Fetch bot | `D:\.AI\mydata_bot\` | ดึงเอกสาร, ตั้งชื่อ (`make_name()`), `INDEX.csv`, `manifest.json`, รอบบัญชี `config\fiscal_year_end.csv`, staging (factsheet) |
+| Seed เดิม | `G:\My Drive\00_AI_Project\Thstock\<T>\` | อ่านอย่างเดียว ใช้เฉพาะที่ lake ยังไม่มี |
+| Skill | `.claude\skills\js_th_factory\` | สคริปต์ + references + SKILL.md (fork จาก `js_th_hospital`) |
+| Work | `work\<T>\` | ไฟล์ทำงานที่สร้างใหม่ได้ (`_ADAPTER.json` บอกที่มา) |
+| Reports | `reports\<T>\` | ผลงาน: รายงานทุกเวอร์ชัน, FACTS, nlm_qa/brief, ledger, assumptions ที่เจ้าของอนุมัติ |
+| NotebookLM | notebook ชื่อ `<T>` | เฉพาะ filings + transcripts (ผ่าน `_nlm_staged\`) |
+
+## 2. Pipeline และตำแหน่งด่าน (เหมือน hospital + สิ่งที่โรงงานเพิ่ม)
+
+| ขั้น | ทำอะไร | ด่าน (บังคับ) |
+|---|---|---|
+| S0 | `lake_adapter.py` สร้าง work; `source_ledger.py` รายการแหล่งข้อมูล | ledger แสดงเจ้าของก่อนเขียน; ฉบับอังกฤษที่มีฉบับไทย = ข้าม |
+| S1 | `extract_financials` → `build_finance_sheet` (10 แท็บ) | `check_workbook.py` CLEAN |
+| S2 | `deepdive.py data` → digest | `preflight.py <T> <Q>` (+ FISCAL, phase 2) — FAIL = หยุดถามเจ้าของ; ปลดได้ทางเดียว `reports\<T>\waivers.md` ที่เจ้าของเขียน |
+| S3 | NotebookLM Q&A (`nlm_ask.py`, `question_bank_factory.md`) → `nlm_qa.md` / `nlm_brief.md` | ตัวเลขที่ใช้ต้อง ✓ ใน lake |
+| S4 | guru DIGEST (cache) | — |
+| S5 | `build_facts.py` → FACTS.md | — |
+| S6 | writers A/B/C + P → `merge_lanes.py` | ห้ามเปิดไฟล์ lake เอง |
+| S7 | ledger `--check` → `deepdive.py check` → render → workbook → publish | ledger OK; check CLEAN; preflight บังคับในสคริปต์ |
+| S8 | gates: critic + omission | แก้ 1 รอบ |
+| S9 | `thesis.md` | เจ้าของอนุมัติทุกการเปลี่ยน |
+
+**Mode 1 (annual)** รันเมื่อเริ่มติดตามหุ้น หรือปีละครั้งหลัง One-Report ของปีบัญชีนั้นออก — วันเปิดรอบคำนวณจากเดือนปิดงบของหุ้น (TMW ปิด มี.ค., One-Report ออกปลาย มิ.ย.) ไม่ใช่ 1 พ.ค. ตายตัว (phase 2)
+**Mode 2 (quarterly)** ทุกไตรมาส: FS/MD&A ขาด = STOP; Oppday ขาด = FLAG; ไตรมาส 4 = FY − 9M (TMW ไม่มี MD&A Q4 แยก)
+
+## 3. ความรู้อยู่ที่ไหน (1 เรื่อง = 1 บ้าน)
+
+| ความรู้ | บ้าน | โหลดอัตโนมัติ? |
+|---|---|---|
+| กฎการทำงาน, นิสัยของเจ้าของ, รอบบัญชี | `AGENTS.md` | ใช่ (ผ่าน CLAUDE.md) |
+| บทเรียนข้ามหุ้นโรงงาน (inbox) | `memory.md` | ใช่ (`@memory.md` ใน AGENTS.md) |
+| ความผิดปกติของเอกสารเฉพาะหุ้น | `D:\data_lake\TH\<T>\references\source_notes.md` | ไม่ |
+| สมมติฐาน + kill criteria ต่อหุ้น | `D:\data_lake\TH\<T>\references\thesis.md` | ไม่ |
+| สมมติฐานตัวเลข (ราคา, FY1, revenue mix, nature_map, fixed/variable cost) ที่เจ้าของอนุมัติ | `reports\<T>\<T>_assumptions.json` | ไม่ (S0 คัดลอกเข้า work) |
+| วิธีทำงานของ skill | `.claude\skills\js_th_factory\SKILL.md` | เมื่อเรียก skill |
+| ความรู้อุตสาหกรรม (มิติรายได้ D1–D6) | `js_th_factory\references\factory_taxonomy.md` (phase 4) | ไม่ |
+| ความรู้เชิงระบบ / เอกสารศึกษา | `doc\` (ไฟล์นี้, `AI_LIMITS.md`) | ไม่ |
+| หน่วยความจำส่วนตัวของ Claude | `C:\Users\jattu\.claude\projects\...\memory\` | **ห้ามเก็บบทเรียน** (hook บล็อก) |
+
+## 4. วงจรชีวิตของบทเรียน
+
+```
+ความผิดพลาด / ข้อสังเกต
+  → memory.md  (Lx, status: new, มี Rule/Why/How/Case)
+  → เจ้าของอนุมัติ
+  → เลื่อนชั้น (retro หลังจบหุ้น): สคริปต์ / gate → hook → กฎใน skill references → ความรู้อุตสาหกรรม → dropped
+  → แก้ status ใน memory.md เป็น promoted → <ปลายทาง> + git commit
+```
+
+บทเรียนเชิงระบบจาก hospital (L3, L4, L7, L8, L11, L12, L13) รับมาเป็น `inherited`; บทเรียนใหม่เริ่มที่ L14
+
+## 5. แผนงาน (สถานะ 26 พ.ย. 2569)
+
+| เฟส | งาน | สถานะ |
+|---|---|---|
+| 0 Lake | bot แก้งวด FS ของ TMW ตามหัวงบ, `.txt` คู่, ฉบับไทย, MD&A ซ้ำ | เสร็จ (ตรวจ 26 พ.ย. 2569: 20 งวดตรงหัวงบ, RJH/VIH ไม่ถูกแตะ) |
+| 1 โครงโปรเจกต์ | git, AGENTS/CLAUDE/memory, doc, hook, fork skill | เสร็จ 26 พ.ย. 2569 |
+| 2 ส่วนกลาง | `fiscal.py` + tests; ต่อเข้า source_ledger / external_sources / quarter_sources / js_report / notes_q / preflight (+FISCAL); กติกาไทยก่อนอังกฤษสำหรับ FS | รอ |
+| 3 S1 model | extract_financials (xls/doc เก่า, ไทย+อังกฤษ, nature_map), build_finance_sheet 10 แท็บ, สินค้าคงเหลือ RM/WIP/FG/NRV, core profit (ตัด FX), BOI | รอ |
+| 4 Mode 1 | factory_taxonomy, question_bank_factory, KPI โรงงาน, narrative, gates, thesis | รอ (ต้องได้หลัก 3 ข้อ + เกณฑ์ phase จากเจ้าของ) |
+| 5 Mode 2 | quarterly Q2 FY2569 ของ TMW | รอ |
+| 6 Retro | เลื่อนชั้นบทเรียน; ตัดสิน fork vs ส่วนกลาง | รอ |
+
+## 6. งานค้างเฉพาะหุ้น
+
+- **TMW S3 (NotebookLM):** เจ้าของเตรียมชุดคำถาม 10 ข้อจาก ThaiVI (ohm150: ส่วนแบ่งโครงกล้องแมกนีเซียม 80%, capex & BOI, GPM พลาสติก, รายงาน IFA ต่อสัญญา Technical Fee 5 ปี, S-curve แมกนีเซียมยานยนต์ 2026) ที่ `C:\ai\data\fetch_thaivi\TMW\PROMPT_claude_to_nlm_TMW.md`
+  - อ่านตอนเข้า S3 และใช้ทั้ง 10 ข้อตรวจกับ lake และ notebook `TMW` (เจ้าของสั่ง 26 พ.ย. 2569)
+  - ไฟล์อยู่นอก lake (`C:\ai`) → ต้องขึ้นใน `_LAKE_GAP.md` / ledger; ประเด็นเป็น Tier 3 (ThaiVI) = คำถามและเบาะแสเท่านั้น ตัวเลขที่ได้ต้องยืนยันด้วย Tier 1/2
+- **TMW:** ไม่มี Oppday / transcript ใน lake — ข้อมูลกำลังผลิต (D4) มีเท่าที่ One-Report และ MD&A เปิดเผย
+- **TOG, TRT:** transcript Oppday อยู่ใน seed ยังไม่เข้า lake; **HTECH:** FS รายไตรมาสอยู่ใน seed; **TRT:** ยังไม่มีโฟลเดอร์ใน lake

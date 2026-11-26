@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "j=$(cat); if printf '%s' \"$j\" | grep -qiE '\"file_path\"[[:space:]]*:[[:space:]]*\"[^\"]*\\.claude[/\\]+projects[/\\]+[^\"]*[/\\]+memory([/\\]|\")'; then echo 'BLOCKED: lessons go to D:\\.AI\\my_project\\my_th_factory\\memory.md (never Claude private memory)' >&2; exit 2; fi; if printf '%s' \"$j\" | grep -qiE '\"file_path\"[[:space:]]*:[[:space:]]*\"[^\"]*reports[/\\]+[^\"/\\]+[/\\]+waivers\\.md\"'; then echo 'BLOCKED: reports\\<T>\\waivers.md is written by the owner only - show the preflight FAIL and ask the owner' >&2; exit 2; fi; if printf '%s' \"$j\" | grep -qiE '\"file_path\"[[:space:]]*:[[:space:]]*\"[^\"]*data_lake[/\\]+[^\"]*[/\\]+(filings|transcripts)[/\\]'; then echo 'BLOCKED: source documents in D:\\data_lake\\...\\filings and transcripts are never edited by hand - the fetch bot writes them (AGENTS.md: never delete or overwrite a source document)' >&2; exit 2; fi; exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
