@@ -724,17 +724,14 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
         return [dict(name=short(segs[sk]), kind="line", vals=sh[sk], color=SEG_COLORS[j % len(SEG_COLORS)], fmt=lambda v: f_pct(v, 0),
                      srcs=["%s_gp ÷ รวม GP ส่วนงาน: %s" % (sk, D.raw(sk + "_gp", p)[1]) for p in pers])
                 for j, sk in enumerate(seg_keys)]
-    body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้, ในประเทศ-ส่งออก</div><div class="g">')
-    body.append(panel("REVENUE BY SEGMENT (ล้านบาท)", C(s5a, q16, xq) if s5a else '<div class="nab">N/A — ไม่มีข้อมูลส่วนงาน</div>'))
+    body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้</div><div class="g">')
+    body.append(panel("REVENUE BY SEGMENT (ล้านบาท)", C(s5a, q16, xq, w=752) if s5a else '<div class="nab">N/A — ไม่มีข้อมูลส่วนงาน</div>', span=2))
     body.append(panel("GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า",
                       C(share_series(q16), q16, xq, lfmt=lambda v: f_pct(v, 0)) if seg_keys else '<div class="nab">N/A</div>',
                       note="กำไรขั้นต้นส่วนงาน ÷ กำไรขั้นต้นรวมทุกส่วนงาน (หมายเหตุส่วนงาน, Tier 1) — ไม่ใช่กำไรสุทธิ "
                            "เพราะงบไม่ได้ปันค่าใช้จ่ายขายและบริหารหรือภาษีลงแต่ละส่วนงาน"))
     body.append(panel("INVENTORY (แท่ง) vs ลูกหนี้การค้า / DIO", C(s5c, q16, xq, rfmt=lambda v: "%.0f" % v),
                       note="เงินรับล่วงหน้าจากลูกค้า: " + ("แสดงเป็นแท่งสีส้ม" if any(v is not None for v in adv) else "N/A (ไม่มีในงบ)")))
-    s5d_title = "DOMESTIC vs EXPORT (รายปี, หมายเหตุ BOI)"
-    body.append(panel(s5d_title, C(s5d, fy6, [disp(k).replace(" (", "\n(") for k in fy6]) if keep else '<div class="nab">N/A</div>',
-                      note="Backlog: " + ("ดูกราฟแยก" if has_backlog else "N/A — ไม่มีในงบ/Oppday ใน financials.json")))
     body.append('</div><div class="sec">ภาพรายปี — 3 ปีบัญชีล่าสุด + YTD</div><div class="g">')
     for title, ss in s6:
         body.append(panel(title, C(ss, ann, xa)))
