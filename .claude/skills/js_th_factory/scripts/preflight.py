@@ -17,8 +17,8 @@ Checks only the ticker given (never all hospitals). Fail-closed: an error inside
   5 THESIS     "?" / "ต้องถาม" in thesis.md while nlm_brief.md / nlm_qa.md mention the topic
   6 WORK<PUB   work file older than (and different from) its published copy in reports\<T>\
   7 LEDGER     source_ledger.py <T> <Q> --check is OK
-  8 ORIGIN     every file in reports\<T>\ comes from a known script / pattern (factory: + kill_criteria.json,
-               finance_model_vN; no hospital SSO workbook pattern)
+  8 ORIGIN     every file in reports\<T>\ comes from a known script / pattern (factory: + finance_model_vN;
+               no hospital SSO workbook pattern)
   9 CHARS      no control characters in source_notes.md, thesis.md, the narrative, assumptions (broken Windows paths)
                  a stray carriage return inside a line counts too (memory.md L11 case 2); also the project rule files
                  AGENTS.md and memory.md, where a TAB counts too ('scripts\tiers.py' -> 'scripts<TAB>iers.py', L11)
@@ -350,7 +350,6 @@ def known_patterns(t, factory=False):
     T = re.escape(t)
     if factory:      # factory outputs; the hospital-only ad hoc SSO workbook pattern does not apply
         return [p for p in known_patterns(t) if "SSO" not in p[0]] + [
-            (r"%s_kill_criteria\.json" % T, "thesis_kpi.py (kill criteria Now values from financials.json)"),
             (r"%s_finance_model_v\d+\.(md|xlsx)" % T, "build_finance_sheet.py (factory model) + publish"),
         ]
     return [

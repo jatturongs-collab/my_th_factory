@@ -168,7 +168,7 @@ class PreflightFactory(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIn("SSO_insured", out[0])                 # hospital-only pattern is not accepted for a factory
         self.assertFalse(any("SSO" in x for x in hosp))      # hospital mode unchanged
-        self.assertTrue(any("kill_criteria" in x for x in hosp))
+        self.assertFalse(any("kill_criteria" in x for x in hosp + out))   # thesis_kpi.py output, both modes
 
 
 if __name__ == "__main__":
