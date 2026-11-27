@@ -253,6 +253,11 @@ def build(ticker, quarter, sdir=None):
     for f_ in src.get("flags") or []:
         flag(integ, "OPPDAY", "warn", f_)
     pk["leading"] = leading(ticker, qt["period"])
+    pk["cipa_chart"] = cipa_chart()
+    if pk["cipa_chart"] is None:
+        flag(integ, "CIPA_CHART_MISSING", "warn", "ไม่มีไฟล์ *_CIPA_dsc-chart.pdf ใน %s" % CIPA_DIR)
+    elif pk["cipa_chart"]["stale"]:
+        flag(integ, "CIPA_STALE", "warn", pk["cipa_chart"]["stale"])
     if pk["leading"] is None:
         flag(integ, "LEADING_MISSING", "warn", "ไม่มีผลตัวชี้นำ (leading_cipa.py %s) ของ %s" % (ticker, qt["period"]))
     pk["thesis"] = Q.thesis_section(ticker, Path(src["lake"]), integ)
@@ -381,6 +386,7 @@ def build_md(pk, nar):
             L.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (r["label"], n2(r["cur"], d), n2(r["py"], d), p1(r["yoy"]), n2(r["pq"], d),
                                                                     p1(r["qoq"]), n2(r["ytd"], d), n2(r["ytd_py"], d), p1(r["ytd_yoy"])))
     L += ["", "*ที่มา: งบกำไรขาดทุน %s (Tier 1); FX: %s*" % (hd["rev"]["src"] or "", hd["fx"]["src"] or "–"), ""]
+    L += [TS_MARK % "summary", ""]
     L += ["- " + _it(x) for x in _items(nar.get("pl_notes"))] + [""]
     # §4
     mx = pk["mix"]
@@ -394,6 +400,7 @@ def build_md(pk, nar):
     for r in mx["rows"]:
         L.append("| %s | %s | %s | %s |" % (r["label"], n2(r.get("bridge_volume")), n2(r.get("bridge_margin")), n2(r.get("bridge_total"))))
     L += ["", "*ที่มา: หมายเหตุข้อมูลทางการเงินจำแนกตามส่วนงาน (Tier 1) — %s*" % (mx["rows"][0]["src"] if mx["rows"] else "–"), ""]
+    L += [TS_MARK % "seg", ""]
     if pk.get("seasonality"):
         L += ["**ฤดูกาล (สัดส่วนไตรมาส %d ต่อรายได้ทั้งปีของส่วนงานหลัก)**: " % pk["quarter"]["q"] +
               " · ".join("%s %s" % (fiscal.display(T, s["fy"]), p1(s["share"], False)) for s in pk["seasonality"]), ""]
@@ -402,7 +409,7 @@ def build_md(pk, nar):
         import segment_history as SH
         L += ["### 4b. product mix และ GPM mix รายปีบัญชี", "", SH.table_md(pk["history"]), "",
               "*ที่มา: หมายเหตุข้อมูลทางการเงินจำแนกตามส่วนงาน + งบกำไรขาดทุน (Tier 1); NPM = กำไรสุทธิ / รายได้จากการขาย; "
-              "ปีก่อน FY2563 ไม่อยู่ใน lake จึงไม่แสดง*", "", CHART_MARK, ""]
+              "ปีก่อน FY2563 ไม่อยู่ใน lake จึงไม่แสดง*", ""]
     # §5
     b, c = pk["balance"]["bs"], pk["balance"]["cf"]
     L += ["## 5. เงินสด สินค้าคงเหลือ และเงินทุนหมุนเวียน", "", "| รายการ | %s | %s | %s |" % (Lb["cur"], Lb["fy_prev"], Lb["py"]), "|---|---:|---:|---:|"]
@@ -418,6 +425,7 @@ def build_md(pk, nar):
                    ("div_paid", "เงินปันผลจ่าย"), ("cfo_np", "CFO / กำไรสุทธิ (เท่า)")):
         L.append("| %s | %s | %s | %s | %s |" % (lab, *(n2(c[x].get(k)) for x in ("cur", "py", "ytd", "ytd_py"))))
     L += ["", "*ที่มา: งบฐานะการเงิน งบกระแสเงินสด หมายเหตุสินค้าคงเหลือ (Tier 1); รายการไตรมาสของงบกระแสเงินสด = ผลต่างงบสะสม*", ""]
+    L += [TS_MARK % "inv", ""]
     L += ["- " + _it(x) for x in _items(nar.get("balance_flags"))] + [""]
     # §6
     op = nar.get("oppday") or {}
@@ -430,6 +438,12 @@ def build_md(pk, nar):
     # §7
     ld = pk.get("leading")
     L += ["", "## 7. ตัวชี้นำ (CIPA, Tier 3) และ watchlist", ""]
+    cs = pk.get("cipa_chart")
+    if cs:
+        L += ["**กราฟ CIPA ล่าสุดใน lake:** `%s` (ข้อมูลถึง %s, Tier 3) · หน้า 1 อยู่ในไฟล์ .html ฉบับเดียวกัน" % (cs["file"], cs["month_th"]), ""]
+        if cs.get("stale"):
+            L += ["**[FLAG: CIPA_STALE]** %s" % cs["stale"], ""]
+        L += [TS_MARK % "cipa", ""]
     if ld:
         L += ["ทดสอบย้อนหลัง %d ไตรมาส: บวก/ลบตรงกัน %d · beta %s · รายละเอียด `%s`" % (ld["n"], ld["hits"], n2(ld["beta"]), ld["file"]), "",
               "| ไตรมาส | CIPA กล้องเปลี่ยนเลนส์ได้ YoY | รายได้ส่วนงาน YoY |", "|---|---:|---:|"]
@@ -462,16 +476,76 @@ def build_md(pk, nar):
     return "\n".join(L) + "\n"
 
 
-CHART_MARK = "⟦chart:segment-history⟧"
+TS_MARK = "⟦ts:%s⟧"          # html-only blocks swapped in by finish(); the md keeps a one-line pointer
+TS_MD = {"summary": "*(ตาราง \"สรุปผลประกอบการล่าสุด\" จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "seg": "*(กราฟ REVENUE BY SEGMENT และ GP% BY SEGMENT จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "inv": "*(กราฟ INVENTORY vs ลูกหนี้การค้า / DIO จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "cipa": ""}
+CIPA_DIR = __import__("leading_cipa").CIPA_CSV.parent     # one path for the CIPA folder (leading_cipa.py)
+CIPA_LAG_MONTHS = 2          # CIPA posts month M around the end of M+1: older than today - 2 months = stale
 
 
-def finish(md, html, pk):
-    """swap the chart marker: the SVG into the html, a pointer into the md (the md stays plain text)"""
-    if not pk.get("history"):
-        return md.replace(CHART_MARK, ""), html.replace("<p>%s</p>" % CHART_MARK, "")
-    import segment_history as SH
-    return (md.replace(CHART_MARK, "*(กราฟ A รายได้ · B กำไรขั้นต้น · C GPM แยกส่วนงาน อยู่ในไฟล์ .html ฉบับเดียวกัน)*"),
-            html.replace("<p>%s</p>" % CHART_MARK, SH.svg(pk["history"], pk["ticker"])))
+def cipa_chart(folder=CIPA_DIR, today=None):
+    """newest <month end>_CIPA_dsc-chart.pdf in the lake (date from the make_name() prefix) + stale check.
+    None when the folder has no chart. Fetching is the bot's job (mydata_bot/scripts/cipa.py); this only reports."""
+    from datetime import date
+    today = today or date.today()
+    files = sorted(Path(folder).glob("????-??-??_CIPA_dsc-chart.pdf")) if Path(folder).is_dir() else []
+    if not files:
+        return None
+    f = files[-1]
+    y, m = int(f.name[:4]), int(f.name[5:7])
+    lim_y, lim_m = divmod(today.year * 12 + today.month - 1 - CIPA_LAG_MONTHS, 12)
+    stale = None
+    if (y, m) < (lim_y, lim_m + 1):
+        stale = ("ไฟล์ล่าสุดเป็นข้อมูล %s %d แต่ควรมีถึง %s %d แล้ว — ให้ดึงไฟล์ CIPA ใหม่ แล้วรัน mydata_bot/scripts/cipa.py --apply "
+                 "และ leading_cipa.py ก่อนออกรายงาน" % (fiscal.TH_ABBR[m - 1], y + fiscal.BE, fiscal.TH_ABBR[lim_m], lim_y + fiscal.BE))
+    return {"file": f.name, "path": str(f), "month": "%04d-%02d" % (y, m),
+            "month_th": "%s %d" % (fiscal.TH_ABBR[m - 1], y + fiscal.BE), "stale": stale}
+
+
+def cipa_png(path, zoom=1.6):
+    """page 1 of the CIPA chart pdf -> base64 png (embedded so the published html stays one file)"""
+    import base64, pymupdf
+    with pymupdf.open(path) as doc:
+        pix = doc[0].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom))
+        return base64.b64encode(pix.tobytes("png")).decode("ascii")
+
+
+def tearsheet_parts(pk):
+    """the tearsheet's own panels (owner 27 Nov 2569) from the same financials.json the report used"""
+    import tearsheet as TS
+    rdir = Path(pk["stock_dir"]) / "report"
+    fin = json.loads((rdir / ("%s_financials.json" % pk["ticker"])).read_text(encoding="utf-8"))
+    ap = rdir / ("%s_assumptions.json" % pk["ticker"])
+    asm = json.loads(ap.read_text(encoding="utf-8")) if ap.is_file() else {}
+    _, _, meta = TS.build(pk["ticker"], pk["quarter"]["period"], fin=fin, assumptions=asm)
+    return meta["parts"], TS.embed_css(".ts")
+
+
+def finish(md, html, pk, parts=None, css=None):
+    """swap the TS markers: tearsheet panels / CIPA page into the html, a pointer into the md (the md stays plain text)"""
+    if parts is None and any(TS_MARK % k in md for k in ("summary", "seg", "inv")):
+        parts, css = tearsheet_parts(pk)
+    parts = parts or {}
+    blocks = {"summary": parts.get("summary", ""),
+              "seg": '<div class="g">%s%s</div>' % (parts.get("seg_rev", ""), parts.get("seg_gp", "")) if parts else "",
+              "inv": '<div class="g">%s</div>' % parts.get("inv", "") if parts else ""}
+    cs = pk.get("cipa_chart")
+    if cs and TS_MARK % "cipa" in md:
+        try:
+            blocks["cipa"] = ('<figure class="cipa"><img alt="CIPA %s page 1" style="max-width:100%%;border:1px solid #ccc" '
+                              'src="data:image/png;base64,%s"><figcaption>CIPA %s หน้า 1 (Tier 3) — %s</figcaption></figure>'
+                              % (cs["month"], cipa_png(cs["path"]), cs["month_th"], cs["file"]))
+        except Exception as e:                     # unreadable pdf: say so in the report, never hide it
+            blocks["cipa"] = "<p><b>[FLAG: CIPA_CHART]</b> เปิด %s ไม่ได้: %s</p>" % (cs["file"], e)
+    for k in ("summary", "seg", "inv", "cipa"):
+        mark = TS_MARK % k
+        md = md.replace(mark, TS_MD[k])
+        html = html.replace("<p>%s</p>" % mark, '<div class="ts">%s</div>' % blocks.get(k, "") if blocks.get(k) else "")
+    if css and "</head>" in html:
+        html = html.replace("</head>", "<style>\n%s\n</style></head>" % css, 1)
+    return md, html
 
 
 def check_extra(pk, nar):

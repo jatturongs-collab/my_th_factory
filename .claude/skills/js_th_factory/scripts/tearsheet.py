@@ -701,10 +701,30 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
         return chart(cats, series, cat_tips=[disp(p) if p else c for p, c in zip(pers, cats)], **kw)
 
     body = []
+    seg_keys = sorted(segs)
+
+    def share_series(pers):
+        """one labelled line per segment: segment GP ÷ total segment GP (owner 27 Nov 2569)"""
+        sh = gp_share(D, seg_keys, pers)
+        return [dict(name=short(segs[sk]), kind="line", vals=sh[sk], color=SEG_COLORS[j % len(SEG_COLORS)], fmt=lambda v: f_pct(v, 0),
+                     srcs=["%s_gp ÷ รวม GP ส่วนงาน: %s" % (sk, D.raw(sk + "_gp", p)[1]) for p in pers])
+                for j, sk in enumerate(seg_keys)]
+    # panels shared with the quarterly report (quarterly_factory.finish; owner 27 Nov 2569)
+    parts = {
+        "summary": '<div class="sec">สรุปผลประกอบการล่าสุด — %s</div>\n<div class="tables">%s%s%s</div>'
+                   % (esc(disp(cur)), "".join(T), "".join(T2), "".join(T3)),
+        "seg_rev": panel("REVENUE BY SEGMENT (ล้านบาท)", C(s5a, q16, xq, w=752) if s5a else '<div class="nab">N/A — ไม่มีข้อมูลส่วนงาน</div>', span=2),
+        "seg_gp": panel("GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า",
+                        C(share_series(q16), q16, xq, lfmt=lambda v: f_pct(v, 0)) if seg_keys else '<div class="nab">N/A</div>',
+                        note="กำไรขั้นต้นส่วนงาน ÷ กำไรขั้นต้นรวมทุกส่วนงาน (หมายเหตุส่วนงาน, Tier 1) — ไม่ใช่กำไรสุทธิ "
+                             "เพราะงบไม่ได้ปันค่าใช้จ่ายขายและบริหารหรือภาษีลงแต่ละส่วนงาน"),
+        "inv": panel("INVENTORY (แท่ง) vs ลูกหนี้การค้า / DIO", C(s5c, q16, xq, rfmt=lambda v: "%.0f" % v),
+                     note="เงินรับล่วงหน้าจากลูกค้า: " + ("แสดงเป็นแท่งสีส้ม" if any(v is not None for v in adv) else "N/A (ไม่มีในงบ)")),
+    }
+    meta["parts"] = parts
     body.append('<div class="hd"><div class="tk">%s</div><div class="hx"><div class="h1">%s</div><div class="h2">%s</div></div></div>'
                 % (esc(ticker), esc(head_sub), esc(head_meta)))
-    body.append('<div class="sec">สรุปผลประกอบการล่าสุด — %s</div>' % esc(disp(cur)))
-    body.append('<div class="tables">%s%s%s</div>' % ("".join(T), "".join(T2), "".join(T3)))
+    body.append(parts["summary"])
     body.append('<div class="sec">กำไรขาดทุนรายไตรมาส 16 ไตรมาส (ล้านบาท)</div><div class="g">')
     for title, ss in s2:
         body.append(panel(title, C(ss, q16, xq)))
@@ -716,22 +736,8 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     body.append('</div><div class="sec">อัตรากำไรและประสิทธิภาพ</div><div class="g">')
     body.append(panel("%GPM / %SG&A / %NPM", C(s4a, q16, xq, w=752, lfmt=lambda v: f_pct(v, 0)), span=2))
     body.append(panel("OPERATING PROFIT / %OPM", C(s4b, q16, xq, w=752), span=2))
-    seg_keys = sorted(segs)
-
-    def share_series(pers):
-        """one labelled line per segment: segment GP ÷ total segment GP (owner 27 Nov 2569)"""
-        sh = gp_share(D, seg_keys, pers)
-        return [dict(name=short(segs[sk]), kind="line", vals=sh[sk], color=SEG_COLORS[j % len(SEG_COLORS)], fmt=lambda v: f_pct(v, 0),
-                     srcs=["%s_gp ÷ รวม GP ส่วนงาน: %s" % (sk, D.raw(sk + "_gp", p)[1]) for p in pers])
-                for j, sk in enumerate(seg_keys)]
     body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้</div><div class="g">')
-    body.append(panel("REVENUE BY SEGMENT (ล้านบาท)", C(s5a, q16, xq, w=752) if s5a else '<div class="nab">N/A — ไม่มีข้อมูลส่วนงาน</div>', span=2))
-    body.append(panel("GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า",
-                      C(share_series(q16), q16, xq, lfmt=lambda v: f_pct(v, 0)) if seg_keys else '<div class="nab">N/A</div>',
-                      note="กำไรขั้นต้นส่วนงาน ÷ กำไรขั้นต้นรวมทุกส่วนงาน (หมายเหตุส่วนงาน, Tier 1) — ไม่ใช่กำไรสุทธิ "
-                           "เพราะงบไม่ได้ปันค่าใช้จ่ายขายและบริหารหรือภาษีลงแต่ละส่วนงาน"))
-    body.append(panel("INVENTORY (แท่ง) vs ลูกหนี้การค้า / DIO", C(s5c, q16, xq, rfmt=lambda v: "%.0f" % v),
-                      note="เงินรับล่วงหน้าจากลูกค้า: " + ("แสดงเป็นแท่งสีส้ม" if any(v is not None for v in adv) else "N/A (ไม่มีในงบ)")))
+    body += [parts["seg_rev"], parts["seg_gp"], parts["inv"]]
     body.append('</div><div class="sec">ภาพรายปี — 3 ปีบัญชีล่าสุด + YTD</div><div class="g">')
     for title, ss in s6:
         body.append(panel(title, C(ss, ann, xa)))
@@ -788,6 +794,18 @@ window.addEventListener('beforeprint',fit);window.addEventListener('afterprint',
 </script></head><body><div class="page">
 {{BODY}}
 </div></body></html>"""
+
+
+def embed_css(scope=".ts"):
+    """the tearsheet's own rules, prefixed with `scope`, for pages that embed its panels (quarterly report)"""
+    css = TEMPLATE.split("<style>", 1)[1].split("</style>", 1)[0]
+    out = []
+    for rule in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        sel, body = rule[0].strip(), rule[1]
+        if sel.startswith("@") or sel in ("*", "body") or sel.startswith(".page") or sel.startswith(".hd") or sel.startswith(".tk"):
+            continue
+        out.append("%s{%s}" % (",".join("%s %s" % (scope, x.strip()) for x in sel.split(",")), body))
+    return "\n".join(out) + "\n%s{font-family:Sarabun,'Leelawadee UI',Tahoma,sans-serif;max-width:1540px}%s .g{grid-template-columns:1fr}%s .p{grid-column:auto}%s .p.s1 svg{max-width:760px;margin:0 auto}" % (scope, scope, scope, scope)
 
 
 def next_path(rdir, ticker, period):
