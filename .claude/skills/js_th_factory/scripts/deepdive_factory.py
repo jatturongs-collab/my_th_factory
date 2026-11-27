@@ -5,11 +5,12 @@ Every number comes from work\<T>\report\<T>_financials.json (extract_fs_lake + f
 through build_finance_sheet.Facts in factory mode (revenue = sales, one-off = FX after tax, capex = cash paid, L19),
 plus the owner's market block in <T>_assumptions.json. Nothing is estimated here.
 
-What is NOT decided here (Open decisions in AGENTS.md - the script shows raw metrics and says so):
-  - K. Pop phase thresholds for factories  -> no lifecycle / operating-leverage phase name, metrics only
-  - the owner's 3 analysis principles      -> no quality score, raw components only
-  - valuation                              -> current multiples only until valuation.approved = true (memory.md L20)
-  - peers / sector folders                 -> only what the owner lists in assumptions `peers` / `sectors`
+Owner decisions (27 Nov 2569, references/factory_playbook.md) shape the digest:
+  - the digest follows the owner's priorities 1-5: profit contribution by product + its leading indicator (CIPA for
+    TMW magnesium), raw-material cost, SG&A trend, capacity / utilization, competitors / customers / substitutes
+  - no K. Pop phase thresholds for factories: no phase name, raw metrics + the owner-chosen guru (`phase_lens`)
+  - no quality score; valuation = current multiples only until valuation.approved = true (memory.md L20)
+  - peers / sector folders = only what the owner lists in assumptions `peers` (+ `peers_note`) / `sectors`
 Periods are the company's fiscal periods, always shown with their month range (fiscal.display, memory.md L17).
 """
 import glob, os, re
@@ -20,8 +21,30 @@ import snapshot as S
 import fiscal
 import build_finance_sheet as BF
 
-PENDING_PHASE = "รอเจ้าของ: เกณฑ์ phase ของ K. Pop สำหรับโรงงาน (AGENTS.md Open decisions)"
-PENDING_SCORE = "รอเจ้าของ: หลักวิเคราะห์ 3 ข้อสำหรับโรงงาน (AGENTS.md Open decisions)"
+PENDING_PHASE = "รอเจ้าของ: ยังไม่เลือก guru ที่ใช้แทนเกณฑ์ phase (assumptions `phase_lens`)"
+NO_SCORE = "ไม่ให้คะแนน — ใช้ลำดับความสำคัญ 1-5 ใน references/factory_playbook.md (เจ้าของ 27 พ.ย. 2569)"
+PLAYBOOK = "references/factory_playbook.md"
+RAW_RX = r"วัตถุดิบ|ราคาวัตถุดิบ|ต้นทุนวัตถุดิบ|raw material"
+WATCH_RX = r"คู่แข่ง|คู่ค้า|ลูกค้ารายใหญ่|ลูกค้าหลัก|สินค้าทดแทน|competitor"
+
+
+def phase_text(asm):
+    """no K. Pop phase for factories (owner 27 Nov 2569): name the guru whose view replaces it"""
+    g = asm.get("phase_lens")
+    if not g:
+        return PENDING_PHASE
+    return ("ไม่ใช้เกณฑ์ phase ของ K. Pop กับหุ้นโรงงาน (เจ้าของ 27 พ.ย. 2569) — มุมมอง phase / วัฏจักร: guru %s "
+            "(Tier 3, โน้ตใน REFERENCE ANALYST; ตัวเลขของ guru เทียบกับงบเสมอ)" % g)
+
+
+def words_rx(base, words):
+    return base + "".join("|" + re.escape(w) for w in words or [])
+
+
+def raw_rx(words):
+    """price / cost words NEAR a raw-material name (a bare 'แมกนีเซียม' is every segment line, not a cost line)"""
+    names = "|".join(["วัตถุดิบ", "raw material"] + [re.escape(w) for w in words or []])
+    return r"(ราคา|ต้นทุน|price|cost).{0,40}(%s)|(%s).{0,25}(ราคา|ต้นทุน|price|cost)" % (names, names)
 CAP_RX = (r"กำลังการผลิต|อัตราการใช้กำลัง|U-?rate|utili[sz]ation|capacity|สายการผลิต|เครื่องจักร|เครื่องฉีด|"
           r"โรงงานแห่ง|ขยายโรงงาน|(ตัน|ชิ้น)\s*(ต่อ|/)\s*(ปี|เดือน|วัน)")
 TGT_RX = r"เป้าหมาย|ตั้งเป้า|คาดว่า.*(ปี|เติบโต)|guidance|target|แผนการลงทุน|งบลงทุน|capex"
@@ -120,14 +143,17 @@ def sectors(asm, lake=None):
     if not names:
         return out
     base = Path(lake or lake_dir()) / "etc" / "sectors"
-    for n in names:
+    for e in names:
+        n, role, note = (e, "main", "") if isinstance(e, str) else (e.get("name"), e.get("role", "main"), e.get("note", ""))
         d = base / n
         if not d.is_dir():
-            out["folders"].append({"name": n, "path": str(d), "missing": True, "cards": [], "files": 0})
+            out["folders"].append({"name": n, "role": role, "note": note, "path": str(d), "missing": True, "cards": [], "files": 0})
             continue
         files = [f for f in d.rglob("*") if f.is_file()]
         cards = sorted(str(f) for f in files if f.name.endswith(".card.md"))
-        out["folders"].append({"name": n, "path": str(d), "missing": False, "cards": cards, "files": len(files)})
+        out["folders"].append({"name": n, "role": role, "note": note, "path": str(d), "missing": False, "cards": cards,
+                               "files": len(files)})
+    out["chosen"] = [f["name"] for f in out["folders"]]
     return out
 
 
@@ -138,6 +164,21 @@ def lake_papers(ticker, lake=None):
     for pat in ("broker_research.md", "*_THAIVI_digest-index.md", "*BROKER*"):
         out += sorted(str(p) for p in ref.glob(pat) if p.is_file())
     return list(dict.fromkeys(out))
+
+
+def leading(sdir, ticker, q_last):
+    """leading_cipa.py output for the last reported quarter (Tier 3 lead, never a table figure). Hypotheses that use
+    DEFAULT scenarios are not copied: they are the owner's assumptions to set."""
+    lab = fiscal.from_key(q_last)
+    p = os.path.join(sdir, "report", "%s_leading_%s.json" % (ticker, lab))
+    d = S.load_json(p)
+    if not d:
+        return {"file": None, "quarter": lab}
+    bt = [r for r in d.get("backtest") or [] if r.get("seg_yoy") is not None and r.get("cipa_yoy") is not None]
+    return {"file": p, "report": "reports/%s/%s_leading_%s.md" % (ticker, ticker, lab), "quarter": lab, "segment": d.get("segment"),
+            "n": d.get("n"), "hits": d.get("hits"), "beta": d.get("beta"),
+            "pairs": [{"q": r["q"], "seg_yoy": r["seg_yoy"], "cipa_yoy": r["cipa_yoy"]} for r in bt[-6:]],
+            "nowcast": d.get("nowcast") or {}}
 
 
 def peer_rows(asm, ticker):
@@ -239,18 +280,25 @@ def build_pack(sdir, ticker, root=None):
     # segments (note 'ข้อมูลทางการเงินจำแนกตามส่วนงาน', tied to sales by fs_notes_factory) + domestic / export
     seg_names = fin.get("segments") or {}
     seg_rows = []
+    gp_tot = {per: sum(g("%s_gp" % s, per) or 0 for s in seg_names) for per in cols}
     for s in sorted(seg_names, key=lambda x: int(x[3:])):
-        r = {"id": s, "label": seg_names[s].replace("ส่วนงานผลิตและจำหน่าย", ""), "rev": {}, "gp": {}, "gpm": {}, "share": {}, "rev_g": {}}
+        r = {"id": s, "label": seg_names[s].replace("ส่วนงานผลิตและจำหน่าย", ""), "rev": {}, "gp": {}, "gpm": {}, "share": {}, "gp_share": {},
+             "rev_g": {}, "gp_g": {}}
         for i, per in enumerate(cols):
             rv, gp = g("%s_rev" % s, per), g("%s_gp" % s, per)
             r["rev"][per], r["gp"][per] = rv, gp
             r["gpm"][per] = gp / rv if rv and gp is not None else None
             r["share"][per] = rv / L[per]["rev"] if rv is not None and L[per].get("rev") else None
+            r["gp_share"][per] = gp / gp_tot[per] if gp is not None and gp_tot.get(per) else None
         for i, per in enumerate(fys[1:], 1):
             r["rev_g"][per] = S.pct(r["rev"].get(per), r["rev"].get(fys[i - 1]))
+            r["gp_g"][per] = S.pct(r["gp"].get(per), r["gp"].get(fys[i - 1]))
         if ytd:
             r["rev_g"][ytd] = S.pct(r["rev"].get(ytd), r["rev"].get(ytd_py))
+            r["gp_g"][ytd] = S.pct(r["gp"].get(ytd), r["gp"].get(ytd_py))
         seg_rows.append(r)
+    # priority one = the product that contributes the most gross profit in the latest year (not the highest margin)
+    top = max(seg_rows, key=lambda r: r["gp"].get(fys[-1]) or 0)["id"] if seg_rows else None
     geo_rows = []
     for k, lab in (("rev_dom", "ในประเทศ"), ("rev_exp", "ส่งออก")):
         vals = {p: g(k, p) for p in cols}
@@ -273,7 +321,7 @@ def build_pack(sdir, ticker, root=None):
     # cost-cycle and operating-leverage METRICS (no phase name: thresholds are the owner's open decision)
     last2 = fys[-2:]
     cd = [L[p].get("capex_da") for p in last2 if L[p].get("capex_da") is not None]
-    lifecycle = {"phase": PENDING_PHASE, "capex_da_avg_2y": sum(cd) / len(cd) if cd else None,
+    lifecycle = {"phase": phase_text(asm), "capex_da_avg_2y": sum(cd) / len(cd) if cd else None,
                  "gpm_trend_3y": (L[fys[-1]]["gpm"] - L[base]["gpm"]) if L[fys[-1]].get("gpm") is not None and L[base].get("gpm") is not None else None,
                  "da_minus_rev_cagr3": (cagr3["da"] - cagr3["rev"]) if None not in (cagr3.get("da"), cagr3.get("rev")) else None,
                  "corenp_minus_rev_cagr3": (cagr3["core_np"] - cagr3["rev"]) if None not in (cagr3.get("core_np"), cagr3.get("rev")) else None,
@@ -285,7 +333,7 @@ def build_pack(sdir, ticker, root=None):
         lev_rows.append({"fy": per, "rev_g": rg, "pbt_g": pg, "pbt_key": "core_pbt",
                          "mult": pg / rg if rg is not None and pg is not None and rg > 0.005 else None,
                          "incr_gpm": p1.get("incr_gpm"), "gpm": p1.get("gpm"), "sga_g": p1.get("sga_g"), "capex_da": p1.get("capex_da")})
-    lifecycle_pop = {"rows": lev_rows, "phase": PENDING_PHASE, "flag": "", "shown": PENDING_PHASE, "note": ""}
+    lifecycle_pop = {"rows": lev_rows, "phase": phase_text(asm), "flag": "", "shown": phase_text(asm), "note": ""}
 
     last = L[fys[-1]]
     cc = [L[p].get("cfo_ebitda") for p in fys[-3:] if L[p].get("cfo_ebitda") is not None]
@@ -366,7 +414,13 @@ def build_pack(sdir, ticker, root=None):
         "lines": L, "cagr": cagrs, "cagr3": cagr3, "n_years": n,
         "nature": nature, "segments": seg_rows, "geo_rows": geo_rows, "inventory": inventory,
         "lifecycle": lifecycle, "lifecycle_pop": lifecycle_pop,
-        "scorecard": {"score": None, "pending": PENDING_SCORE, "components": comp},
+        "scorecard": {"score": None, "pending": NO_SCORE, "components": comp},
+        "top_segment": top, "leading": leading(sdir, ticker, q_last), "phase_lens": asm.get("phase_lens"),
+        "peers_note": asm.get("peers_note"),
+        "raw_candidates": D.candidates(sdir, raw_rx(asm.get("raw_materials")), 30, files=candidate_files(sdir),
+                                       good=CAP_GOOD, bad=CAP_BAD),
+        "watch_candidates": text_hits(sdir, words_rx(WATCH_RX, asm.get("watch_names")), 30,
+                                      prefer="|".join(re.escape(w) for w in asm.get("watch_names") or []) or None),
         "flags": flags, "checks": checks, "peers": peers, "peer_missing": peer_missing, "peers_chosen": asm.get("peers") or [],
         "one_offs": asm.get("one_offs") or [], "market": mk, "multiples": mult, "val_block": val_block,
         "cap_candidates": D.candidates(sdir, CAP_RX, 30, files=candidate_files(sdir), good=CAP_GOOD, bad=CAP_BAD),
@@ -381,9 +435,46 @@ def build_pack(sdir, ticker, root=None):
     return pack
 
 
+def text_hits(sdir, rx, limit=25, files=None, prefer=None):
+    """file:line hits WITHOUT the digit requirement of deepdive.candidates (customer / competitor names are words)"""
+    try:
+        from extract_mda import fold
+    except ImportError:
+        fold = lambda x: x
+    r = re.compile(fold(rx), re.I)
+    hits = []
+    for f in sorted(set(files or candidate_files(sdir))):
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                doc = ""
+                for i, ln in enumerate(fh, 1):
+                    if ln.startswith("# DOCUMENT:"):
+                        doc = ln.split(":", 1)[1].strip()[:40]
+                    t = ln.replace("‌", "").strip()
+                    if 8 <= len(t) < 400 and r.search(fold(t)):
+                        hits.append({"file": os.path.relpath(f, sdir), "line": i, "doc": doc, "text": t[:160]})
+        except OSError:
+            pass
+
+    def yr(h):
+        m = re.search(r"(25\d\d|20\d\d)", h["doc"] + h["file"])
+        return int(m.group(1)) if m else 0
+    pr = re.compile(fold(prefer), re.I) if prefer else None      # e.g. customer brand names first
+    hits.sort(key=lambda h: (0 if pr and pr.search(fold(h["text"])) else 1, -yr(h), h["file"], h["line"]))
+    return hits[:limit]
+
+
 # ------------------------------------------------------------------------------------------ digest
 def f2(v, pctv=False, d=2):
     return S.f2(v, pctv, d)
+
+
+def _cands(w, title, hits, n=15):
+    w(title)
+    for h in hits[:n]:
+        w("  %s:%d [%s] %s" % (h["file"], h["line"], h["doc"], h["text"][:110]))
+    if not hits:
+        w("  (ไม่พบในเอกสารของ work\\ — บันทึกเป็นช่องว่างของข้อมูล ห้ามเดา)")
 
 
 def digest(p):
@@ -391,26 +482,34 @@ def digest(p):
     w = out.append
     t, fys, L = p["ticker"], p["fys"], p["lines"]
     cols = fys + ([p["ytd_py"], p["ytd"]] if p["ytd"] else [])
+
+    def row(d, pc=False):
+        return " ".join("%s %s" % (short(c), f2(d.get(c), pc)) for c in cols if c in d)
     w("%s %s | โรงงาน: %s | %s–%s + %s vs %s" % (t, p["company"].get("name_th") or "", p.get("industry") or "-",
                                                 short(fys[0]), short(fys[-1]), short(p["ytd"]) if p["ytd"] else "-",
                                                 short(p["ytd_py"]) if p["ytd_py"] else "-"))
     w("PERIODS (ปีบัญชีของบริษัท, memory.md L17): " + "; ".join(p["labels"][c] for c in cols) + "; ล่าสุด " + p["labels"][p["q_last"]])
     rt = p.get("roots") or {}
     sec = p.get("sector") or {}
-    w("ROOTS: data root=%s | work root=%s | peers chosen=%s | sector folders=%s" % (
-        rt.get("ai_root") or "NOT FOUND", rt.get("work_root"), ",".join(p.get("peers_chosen") or []) or "ยังไม่เลือก (รอเจ้าของ)",
+    w("ROOTS: data root=%s | work root=%s | peers=%s | sector folders=%s" % (
+        rt.get("ai_root") or "NOT FOUND", rt.get("work_root"),
+        ",".join(p.get("peers_chosen") or []) or (p.get("peers_note") or "ยังไม่เลือก (รอเจ้าของ)"),
         ",".join(sec.get("chosen") or []) or "ยังไม่เลือก (รอเจ้าของ)"))
+    w("READ ORDER: ลำดับความสำคัญของเจ้าของ 1-5 (%s) — 1 สินค้าที่ทำกำไรมากที่สุด + leading indicator, 2 วัตถุดิบ, "
+      "3 SG&A, 4 กำลังการผลิต, 5 คู่แข่ง/คู่ค้า/สินค้าทดแทน" % PLAYBOOK)
     for gap in p.get("data_gaps") or []:
         w("  ⚠ DATA GAP: " + gap)
     an = p.get("analyst_notes") or {}
     if an.get("notes") or an.get("posts"):
         names = sorted({n.get("who") for n in an.get("notes") or []} or {S.DEFAULT_ANALYST})
-        w("\nREFERENCE ANALYST (%s) — Tier 3 (guru): read for questions and leads; every figure is checked against the "
-          "filings, a difference goes to `conflicts`." % ", ".join(names))
+        lens = " — ใช้แทนเกณฑ์ phase (phase_lens)" if p.get("phase_lens") in names else ""
+        w("\nREFERENCE ANALYST (%s)%s — Tier 3 (guru): read for the view and the questions; every figure is checked "
+          "against the filings, a difference goes to `conflicts`." % (", ".join(names), lens))
         for n in an.get("notes") or []:
             w("  REFERENCE NOTE%s [%s]: %s" % (" %s" % n["period"] if n.get("period") else "", n.get("who"), n["file"]))
         for n in an.get("posts") or []:
             w("  REFERENCE POST %s [%s, %s chars] %s — %s" % (n["date"], n.get("period") or "-", n.get("chars"), n.get("title"), n["file"]))
+
     w("\n%-12s " % "THB mn" + " ".join("%10s" % short(c) for c in cols))
     for k, _ in LINES_FY:
         vals = []
@@ -421,54 +520,99 @@ def digest(p):
     w("growth YoY (rev/gp/core_np): " + "; ".join("%s %s/%s/%s" % (short(c), f2(L[c].get("rev_g"), True), f2(L[c].get("gp_g"), True),
                                                                    f2(L[c].get("core_np_g"), True)) for c in cols if L.get(c, {}).get("rev_g") is not None))
     w("CAGR %d-year: " % p["n_years"] + "; ".join("%s %s" % (k, f2(v, True)) for k, v in p["cagr"].items()) +
-      " | %d-year from %s (ฐาน 3 ปีย้อนหลัง ไม่ข้ามปีใด): " % (p["trend_years"], short(p["trend_base"])) +
+      " | %d-year from %s: " % (p["trend_years"], short(p["trend_base"])) +
       "; ".join("%s %s" % (k, f2(v, True)) for k, v in p["cagr3"].items()))
-    w("SEGMENTS (หมายเหตุส่วนงาน, Tier 1, กระทบยอดกับรายได้จากการขาย):")
-    for r in p["segments"]:
-        w("  %-22s " % r["id"] + r["label"])
-        w("    rev   " + " ".join("%s %s" % (short(c), f2(r["rev"].get(c))) for c in cols))
-        w("    share " + " ".join("%s %s" % (short(c), f2(r["share"].get(c), True)) for c in cols))
-        w("    GPM   " + " ".join("%s %s" % (short(c), f2(r["gpm"].get(c), True)) for c in cols))
-        w("    YoY   " + " ".join("%s %s" % (short(c), f2(v, True)) for c, v in r["rev_g"].items()))
+
+    # ---- priority 1: the product that contributes the most profit, then its leading indicator
+    top = p.get("top_segment")
+    w("\nPRIORITY 1 — สินค้าที่ทำกำไรให้บริษัทมากที่สุด (ส่วนแบ่งกำไรขั้นต้น ไม่ใช่ margin สูงสุด; หมายเหตุส่วนงาน Tier 1):")
+    for r in sorted(p["segments"], key=lambda r: r["id"] != top):
+        w("  %s %s%s" % (r["id"], r["label"], ("  ← กำไรขั้นต้นมากที่สุด %s" % short(fys[-1])) if r["id"] == top else ""))
+        w("    rev       " + row(r["rev"]))
+        w("    rev share " + row(r["share"], True))
+        w("    GP        " + row(r["gp"]))
+        w("    GP share  " + row(r["gp_share"], True))
+        w("    GPM       " + row(r["gpm"], True))
+        w("    rev YoY   " + row(r["rev_g"], True) + " | GP YoY " + row(r["gp_g"], True))
     for r in p["geo_rows"]:
-        w("GEO %-8s " % r["label"] + " ".join("%s %s (%s)" % (short(c), f2(r["vals"].get(c)), f2(r["share"].get(c), True))
-                                            for c in cols if r["vals"].get(c) is not None))
+        w("  GEO %-8s " % r["label"] + " ".join("%s %s (%s)" % (short(c), f2(r["vals"].get(c)), f2(r["share"].get(c), True))
+                                              for c in cols if r["vals"].get(c) is not None))
+    ld = p.get("leading") or {}
+    if ld.get("file"):
+        w("  LEADING (Tier 3 lead, never a table figure) %s -> %s" % (ld["file"], ld["report"]))
+        w("    segment %s vs CIPA: backtest n=%s, direction hits %s/%s, beta %s (segment YoY ≈ beta × CIPA YoY)%s" % (
+            ld.get("segment"), ld.get("n"), ld.get("hits"), ld.get("n"), f2(ld.get("beta")),
+            " — sample < 8, small" if (ld.get("n") or 0) < 8 else ""))
+        w("    pairs " + "; ".join("%s seg %+.1f%% / CIPA %+.1f%%" % (x["q"], x["seg_yoy"], x["cipa_yoy"]) for x in ld["pairs"]))
+        nc = ld.get("nowcast") or {}
+        got = [x for x in nc.get("series") or [] if x.get("yoy") is not None]
+        w("    nowcast %s: %s" % (nc.get("quarter") or "-", "; ".join(
+            "%s %+.1f%% (%s)" % (x["name"], x["yoy"], ",".join(x.get("months") or [])) for x in got) or "ยังไม่มีเดือนของ CIPA ที่ประกาศแล้ว"))
+        w("    scenarios of leading_cipa.py are DEFAULT assumptions - the owner sets them; not copied here")
+    else:
+        w("  LEADING: ไม่มี %s_leading_%s.json — run leading_cipa.py %s (ต้องมีก่อนเขียน priority 1)" % (t, ld.get("quarter"), t))
+    for f in sec.get("folders") or []:
+        w("  SECTOR %s [%s] (Tier 3, context only)%s: %s" % (
+            f["name"], f.get("role", "main"), (" — " + f["note"]) if f.get("note") else "",
+            "MISSING " + f["path"] if f["missing"] else "%d files, %d cards -> %s" % (f["files"], len(f["cards"]), f["path"])))
+        for c in f["cards"][:6]:
+            w("    CARD %s" % c)
+    if not sec.get("folders"):
+        w("  SECTOR: ยังไม่เลือกโฟลเดอร์ใน etc\\sectors (assumptions `sectors`, รอเจ้าของ)")
+
+    # ---- priority 2: raw materials
+    w("\nPRIORITY 2 — ต้นทุนวัตถุดิบ (ความผันผวนกระทบ GPM):")
     for r in p["nature"]:
-        w("NATURE %-14s " % r["id"] + " ".join("%s %s (%s)" % (short(c), f2(r["vals"].get(c)), f2(r["share"].get(c), True)) for c in fys))
+        if r["id"] in ("exp_rm", "exp_chg_inv"):
+            w("  NATURE %-12s " % r["id"] + " ".join("%s %s (%s)" % (short(c), f2(r["vals"].get(c)), f2(r["share"].get(c), True)) for c in fys))
     for r in p["inventory"]:
-        w("INVENTORY %-12s " % r["id"] + " ".join("%s %s" % (short(c), f2(r["vals"].get(c))) for c in fys))
+        w("  INVENTORY %-11s " % r["id"] + " ".join("%s %s" % (short(c), f2(r["vals"].get(c))) for c in fys))
+    w("  GPM total " + " ".join("%s %s" % (short(c), f2(L[c].get("gpm"), True)) for c in cols) +
+      " | DIO " + " ".join("%s %s" % (short(c), f2(L[c].get("dio"), d=0)) for c in fys))
+    _cands(w, "  RAW MATERIAL candidates (ราคา / ต้นทุนวัตถุดิบใน MD&A, One Report):", p.get("raw_candidates") or [])
+
+    # ---- priority 3: SG&A
+    w("\nPRIORITY 3 — แนวโน้ม SG&A:")
+    for k, lab in (("selling", "ค่าใช้จ่ายขาย"), ("admin", "ค่าใช้จ่ายบริหาร"), ("sga", "SG&A"), ("sga_pct", "SG&A / รายได้"),
+                   ("sga_g", "SG&A YoY")):
+        w("  %-16s " % lab + " ".join("%s %s" % (short(c), f2(L[c].get(k), k in ("sga_pct", "sga_g"))) for c in cols if k in L[c]))
+    for r in p["nature"]:
+        if r["id"] in ("exp_staff", "exp_freight", "exp_tech_fee", "exp_directors", "exp_utilities", "exp_da", "exp_mold"):
+            w("  NATURE %-14s " % r["id"] + " ".join("%s %s (%s)" % (short(c), f2(r["vals"].get(c)), f2(r["share"].get(c), True)) for c in fys))
+
+    # ---- priority 4: capacity
     lc = p["lifecycle"]
-    w("COST CYCLE metrics: capex/D&A 2y %s | GPM since %s %s pt | D&A−rev CAGR %s | coreNP−rev CAGR %s | YTD GPM %s pt" % (
+    w("\nPRIORITY 4 — กำลังการผลิตและอัตราการใช้กำลังการผลิต:")
+    w("  COST CYCLE metrics: capex/D&A 2y %s | GPM since %s %s pt | D&A−rev CAGR %s | coreNP−rev CAGR %s | YTD GPM %s pt" % (
         f2(lc["capex_da_avg_2y"]), short(lc["base"]), f2((lc["gpm_trend_3y"] or 0) * 100 if lc["gpm_trend_3y"] is not None else None),
         f2(lc["da_minus_rev_cagr3"], True), f2(lc["corenp_minus_rev_cagr3"], True),
         f2(lc["ytd_gpm_chg"] * 100 if lc["ytd_gpm_chg"] is not None else None)))
-    w("OPERATING LEVERAGE metrics (core PBT growth ÷ revenue growth): " + "; ".join("%s rev %s core_pbt %s x%s incrGPM %s capex/D&A %s" % (
+    w("  OPERATING LEVERAGE metrics (core PBT growth ÷ revenue growth): " + "; ".join("%s rev %s core_pbt %s x%s incrGPM %s capex/D&A %s" % (
         short(r["fy"]), f2(r["rev_g"], True), f2(r["pbt_g"], True), f2(r["mult"], d=1), f2(r["incr_gpm"], True),
         f2(r["capex_da"])) for r in p["lifecycle_pop"]["rows"]))
-    w("PHASE: " + PENDING_PHASE)
+    w("  PHASE: " + lc["phase"])
+    _cands(w, "  CAPACITY candidates (กำลังการผลิต / U-rate / สายการผลิต — every figure needs a src):", p["cap_candidates"], 20)
+
+    # ---- priority 5: competitors, customers, substitutes
+    w("\nPRIORITY 5 — คู่แข่ง คู่ค้า สินค้าทดแทน:")
+    if p["peers"]:
+        w("  PEERS (owner-listed, own financials.json): " + "; ".join("%s %s rev %s GPM %s ROE %s D/E %s" % (
+            r["ticker"], short(r["fy"]), f2(r["rev"], d=0), f2(r["gpm"], True), f2(r["roe"], True),
+            ("%.2f" % r["de"]) if r.get("de") is not None else "·") for r in p["peers"]))
+    w("  PEERS: %s" % (("missing data " + ", ".join(p["peer_missing"])) if p["peer_missing"] else
+                       (p.get("peers_note") or ("-" if p["peers_chosen"] else "ยังไม่เลือก peer (assumptions `peers`, รอเจ้าของ)"))))
+    _cands(w, "  CUSTOMER / COMPETITOR / SUBSTITUTE candidates:", p.get("watch_candidates") or [], 20)
+
+    # ---- the rest: market, checks, flags, guidance
     m = p["multiples"]
-    w("MULTIPLES (current, no fair value): price %s บาท (%s) | mcap %s ลบ. | core NP TTM to %s %s ลบ. | P/E core TTM %s | "
+    w("\nMULTIPLES (current, no fair value): price %s บาท (%s) | mcap %s ลบ. | core NP TTM to %s %s ลบ. | P/E core TTM %s | "
       "P/BV %s | EV/EBITDA %s | DPS ล่าสุด %s → yield %s" % (
           f2(m["price"]), m["as_of"], f2(m["mcap"], d=0), short(p["q_last"]), f2(m["core_np_ttm"]), f2(m["pe_core_ttm"], d=1),
           f2(m["pbv"]), f2(m["ev_ebitda"], d=1), f2(m["dps_last_fy"]), f2(m["div_yield"], True)))
     w("VALUATION: " + p["val_block"]["why"])
     sc = p["scorecard"]
-    w("QUALITY components (no score — %s): " % sc["pending"] + "; ".join(
+    w("BASICS (%s): " % sc["pending"] + "; ".join(
         "%s %s" % (c["name"], f2(c["value"], c["name"].startswith(("ROE", "รายได้", "ROIC")))) for c in sc["components"]))
-    if p["peers"]:
-        w("PEERS (owner-listed, own financials.json): " + "; ".join("%s %s rev %s GPM %s ROE %s D/E %s" % (
-            r["ticker"], short(r["fy"]), f2(r["rev"], d=0), f2(r["gpm"], True), f2(r["roe"], True),
-            ("%.2f" % r["de"]) if r.get("de") is not None else "·") for r in p["peers"]))
-    w("PEERS missing data: %s" % (", ".join(p["peer_missing"]) if p["peer_missing"] else
-                                  ("-" if p["peers_chosen"] else "ยังไม่เลือก peer (assumptions `peers`, รอเจ้าของ)")))
-    if sec.get("folders"):
-        for f in sec["folders"]:
-            w("SECTOR %s (Tier 3, context only): %s" % (f["name"], "MISSING " + f["path"] if f["missing"] else
-                                                       "%d files, %d cards -> %s" % (f["files"], len(f["cards"]), f["path"])))
-            for c in f["cards"][:8]:
-                w("  CARD %s" % c)
-    else:
-        w("SECTOR: ยังไม่เลือกโฟลเดอร์ใน etc\\sectors (assumptions `sectors`, รอเจ้าของ) — no sector_trend for factories")
     for c in p["checks"]:
         if not c["ok"]:
             w("CHECK ❌ %s (diff %s)" % (c["label"], c["detail"]))
@@ -478,12 +622,7 @@ def digest(p):
         w("  %s: %s" % (fl["id"], fl["text"]))
     if p["one_offs"]:
         w("ONE-OFFS (owner): " + "; ".join("%s %+.2f %s" % (o["period"], o["amount_after_tax"], o.get("label", "")[:60]) for o in p["one_offs"]))
-    w("CAPACITY candidates (กำลังการผลิต / U-rate / สายการผลิต — read around these lines; every figure needs a src):")
-    for h in p["cap_candidates"][:20]:
-        w("  %s:%d [%s] %s" % (h["file"], h["line"], h["doc"], h["text"][:110]))
-    w("TARGET/GUIDANCE candidates:")
-    for h in p["target_candidates"][:20]:
-        w("  %s:%d [%s] %s" % (h["file"], h["line"], h["doc"], h["text"][:110]))
+    _cands(w, "TARGET/GUIDANCE candidates:", p["target_candidates"], 20)
     if (p.get("papers") or {}).get("lake"):
         w("\nRESEARCH (Tier 3 — context and leads only; target prices and ratings are never used):")
         for f in p["papers"]["lake"]:

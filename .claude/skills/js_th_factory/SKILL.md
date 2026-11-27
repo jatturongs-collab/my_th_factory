@@ -20,7 +20,11 @@ Forked from `D:\.AI\my_project\my_th_hospital\.claude\skills\js_th_hospital\` (2
 Root rules: `D:\.AI\my_project\my_th_factory\AGENTS.md` (Thai replies, never invent numbers, owner decides).
 
 ## Standing principles (never drop)
-- Owner's 3 principles: `references/analyst_playbook.md` §1c - (1) margin ladder, (2) read mix before volume, (3) SSO is also a funnel.
+- **Factory stocks (owner 27 Nov 2569): `references/factory_playbook.md` priorities 1-5** - (1) the product that contributes the
+  most profit + its leading indicator (TMW: magnesium = camera bodies -> CIPA), (2) raw-material cost, (3) SG&A trend,
+  (4) capacity / utilization, (5) competitors, customers, substitutes. No K. Pop phase thresholds: use the owner-chosen
+  guru view (TMW: ohm150). The hospital principles below are kept only for reference.
+- Owner's 3 principles (hospital): `references/analyst_playbook.md` §1c - (1) margin ladder, (2) read mix before volume, (3) SSO is also a funnel.
 - Revenue splits: dimensions D1-D7 in `references/hospital_taxonomy.md`, reading rules `analysis_rules.md` §3e, the stock's own lines (with lake file:line) in `references/revenue_presentation.md` - read its section before `mix_notes`.
 - K. Pop model: phases **Investment, Cost peak, Harvest, Late harvest, Saturation**; value on normal profit; downside
   test = what is left if the thesis fails; upside = profit after operating leverage x fair P/E. CAPM / payout scenarios =

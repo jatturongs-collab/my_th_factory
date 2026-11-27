@@ -31,7 +31,7 @@ def facts_for(per, k):
             "inv_total": 300.0 * k, "inventory": 300.0 * k, "inv_rm": 100.0 * k, "inv_wip": 100.0 * k, "inv_fg": 100.0 * k}
 
 
-def stock_dir(extractor="extract_fs_lake.py", approved=False):
+def stock_dir(extractor="extract_fs_lake.py", approved=False, extra=None, mda_extra=""):
     root = Path(tempfile.mkdtemp())
     sd = root / "TMW"
     (sd / "report").mkdir(parents=True)
@@ -39,7 +39,7 @@ def stock_dir(extractor="extract_fs_lake.py", approved=False):
     (sd / "md" / "analyst_notes" / "guru_ohm150__2026-11-26_GURU_ohm150-thaivi.md").write_text("# note\n", encoding="utf-8")
     (sd / "md" / "raw").mkdir(parents=True)
     (sd / "md" / "raw" / "combined_mda_all.md").write_text(
-        "# DOCUMENT: MDA_Q2\nอัตราการใช้กำลังการผลิต 75% ในไตรมาส 2\nอัตรากำไรขั้นต้นต่อรายได้ 20.5%\nจำนวนเตียง 200 เตียง\n",
+        "# DOCUMENT: MDA_Q2\nอัตราการใช้กำลังการผลิต 75% ในไตรมาส 2\nอัตรากำไรขั้นต้นต่อรายได้ 20.5%\nจำนวนเตียง 200 เตียง\n" + mda_extra,
         encoding="utf-8")
     f = {}
     for y, k in FY.items():
@@ -53,6 +53,7 @@ def stock_dir(extractor="extract_fs_lake.py", approved=False):
     asm = {"company": {"name_th": "ทดสอบ"}, "sector": "factory" if extractor == "extract_fs_lake.py" else None,
            "industry": "ชิ้นส่วน", "market": {"price": 50.0, "shares_mn": 40.0, "as_of": "2026-11-01", "dps_last_fy": 4.0},
            "valuation": {"approved": approved, "forecast": {"fy1": {"np": None}}}}
+    asm.update(extra or {})
     (sd / "report" / "TMW_financials.json").write_text(json.dumps(fin, ensure_ascii=False), encoding="utf-8")
     (sd / "report" / "TMW_assumptions.json").write_text(json.dumps(asm, ensure_ascii=False), encoding="utf-8")
     return sd
@@ -127,6 +128,81 @@ class FactoryPack(unittest.TestCase):
         caps = [h["text"] for h in self.p["cap_candidates"]]
         self.assertTrue(any("กำลังการผลิต" in t for t in caps))
         self.assertFalse(any("ขั้นต้นต่อ" in t for t in caps))   # 'ต้นต่อ' folds like 'ตันต่อ' - not a capacity line
+
+
+
+OWNER = {"sectors": [{"name": "Digital-camera", "role": "main", "note": "กล้อง"}, {"name": "Auto-part", "role": "minor"}],
+         "peers": [], "peers_note": "ไม่มี peer (เจ้าของ 27 พ.ย. 2569)", "trend_base": "FY2021", "phase_lens": "ohm150",
+         "watch_names": ["CANON", "DJI"], "raw_materials": ["แมกนีเซียม"]}
+MDA_MORE = ("รายได้จากผลิตภัณฑ์แมกนีเซียมจำนวน 600 ล้านบาท\n"
+            "ราคาแมกนีเซียมปรับเพิ่มขึ้น 12% ส่งผลต่อต้นทุน\n"
+            "ลูกค้าหลัก ได้แก่ ผู้ผลิตกล้อง\n"
+            "ลูกค้าในกลุ่ม Canon และ Sony\n")
+
+
+@unittest.skipUnless(HAVE_ROOT, r"AI_ROOT (C:\ai) not here")
+class OwnerDecisions(unittest.TestCase):
+    """owner 27 Nov 2569 (references/factory_playbook.md): priorities 1-5, guru instead of K. Pop phase, no peers"""
+    @classmethod
+    def setUpClass(cls):
+        cls.sd = stock_dir(extra=OWNER, mda_extra=MDA_MORE)
+        lake = Path(tempfile.mkdtemp())
+        (lake / "etc" / "sectors" / "Digital-camera" / "cipa").mkdir(parents=True)
+        (lake / "etc" / "sectors" / "Digital-camera" / "cipa" / "cipa_monthly.csv").write_text("x", encoding="utf-8")
+        (lake / "etc" / "sectors" / "Auto-part").mkdir(parents=True)
+        (lake / "etc" / "sectors" / "Auto-part" / "a.card.md").write_text("x", encoding="utf-8")
+        lead = {"ticker": "TMW", "segment": "seg2", "n": 7, "hits": 5, "beta": 0.7,
+                "backtest": [{"q": "Q1-2569", "seg_yoy": -5.7, "cipa_yoy": -9.7}, {"q": "Q4-2566", "seg_yoy": 35.0, "cipa_yoy": None}],
+                "nowcast": {"quarter": "Q3-2569", "series": [{"name": "ILC", "months": ["2026-10"], "yoy": -3.0}]},
+                "hypotheses": [{"q": "Q3-2569", "seg": 589.7}]}
+        (cls.sd / "report" / "TMW_leading_Q2-2569.json").write_text(json.dumps(lead, ensure_ascii=False), encoding="utf-8")
+        DF.lake_dir = lambda: lake
+        cls.p = DF.build_pack(str(cls.sd), "TMW")
+        cls.dg = DF.digest(cls.p)
+
+    def test_priority_order(self):
+        idx = [self.dg.index("PRIORITY %d" % i) for i in range(1, 6)]
+        self.assertEqual(idx, sorted(idx))
+        self.assertIn("factory_playbook.md", self.dg)
+
+    def test_top_segment_by_gross_profit(self):           # profit contribution, not the highest margin
+        self.assertEqual(self.p["top_segment"], "seg2")
+        seg = {r["id"]: r for r in self.p["segments"]}
+        self.assertAlmostEqual(seg["seg2"]["gp_share"]["FY2025"], 0.14 / 0.20)
+        self.assertIn("seg2 ผลิตภัณฑ์แมกนีเซียม  ← กำไรขั้นต้นมากที่สุด", self.dg)
+
+    def test_leading_indicator_without_default_scenarios(self):
+        ld = self.p["leading"]
+        self.assertEqual((ld["n"], ld["hits"], ld["segment"]), (7, 5, "seg2"))
+        self.assertEqual(ld["pairs"], [{"q": "Q1-2569", "seg_yoy": -5.7, "cipa_yoy": -9.7}])
+        self.assertNotIn("hypotheses", ld)
+        self.assertNotIn("589.7", self.dg)
+        self.assertIn("nowcast Q3-2569: ILC -3.0%", self.dg)
+
+    def test_guru_replaces_kpop_phase(self):
+        self.assertIn("ohm150", self.p["lifecycle"]["phase"])
+        self.assertNotEqual(self.p["lifecycle"]["phase"], DF.PENDING_PHASE)
+        self.assertIn("ใช้แทนเกณฑ์ phase", self.dg)
+        self.assertIsNone(self.p["scorecard"]["score"])
+
+    def test_no_peers_and_sectors_with_role(self):
+        self.assertIn("PEERS: ไม่มี peer (เจ้าของ 27 พ.ย. 2569)", self.dg)
+        self.assertIn("SECTOR Digital-camera [main]", self.dg)
+        self.assertIn("SECTOR Auto-part [minor]", self.dg)
+        self.assertEqual(self.p["sector"]["chosen"], ["Digital-camera", "Auto-part"])
+
+    def test_trend_base_from_owner(self):
+        self.assertEqual(self.p["trend_base"], "FY2021")
+
+    def test_raw_material_lines_need_price_or_cost(self):
+        raw = [h["text"] for h in self.p["raw_candidates"]]
+        self.assertTrue(any("ราคาแมกนีเซียม" in t for t in raw))
+        self.assertFalse(any(t.startswith("รายได้จากผลิตภัณฑ์แมกนีเซียม") for t in raw))
+
+    def test_customer_brand_lines_first(self):
+        w = [h["text"] for h in self.p["watch_candidates"]]
+        self.assertEqual(w[0], "ลูกค้าในกลุ่ม Canon และ Sony")
+        self.assertIn("ลูกค้าหลัก ได้แก่ ผู้ผลิตกล้อง", w)          # no digit needed for a customer line
 
 
 class PreflightFactory(unittest.TestCase):

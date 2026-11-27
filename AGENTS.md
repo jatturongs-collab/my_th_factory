@@ -75,6 +75,7 @@ Inside a ticker folder:
 
 ## Open decisions
 
-- Owner's 3 analysis principles for factories (replaces hospital `analyst_playbook.md` §1c) - needed before phase 4.
-- K. Pop phase thresholds for factories (capex / depreciation, utilization) - needed before phase 4.
+- Decided 27 Nov 2569: factory analysis priorities 1-5 (profit contribution + leading indicator, raw materials, SG&A,
+  capacity/utilization, competitors/customers/substitutes) and no K. Pop phase thresholds for factories (use the
+  owner-chosen guru view instead) - `.claude/skills/js_th_factory/references/factory_playbook.md`.
 - Fork vs shared core with `js_th_hospital` - decide at the TMW retro.
