@@ -118,6 +118,24 @@
 - **How:** เสนอสคริปต์ `thesis_kpi.py` อ่านเกณฑ์จาก thesis.md แล้วคำนวณ Now ให้ quarterly data pack (phase 5 ต่อ); ระหว่างนี้ narrative ต้องมี src รายไตรมาสของทุกงวดในเกณฑ์
 - **Case:** `D:\data_lake\TH\TMW\references\thesis.md` change log 26 พ.ย. 2569 (แก้ K5)
 
+### L23 — ชั้นข้อมูลที่ใช้ร่วมกันห้ามเรียก extractor ของโรงพยาบาลกับหุ้นโรงงาน: แยกทางด้วยช่อง `extractor` | status: new
+- **Rule:** สคริปต์ที่สร้างหรืออ่าน financials.json ต้องดูช่อง `extractor` ก่อน ถ้าเป็น `extract_fs_lake.py` ให้ไปทางโรงงาน และไม่เรียก `extract_financials` / `extract_mda` / `oppday_ops` เลย
+- **Why:** `snapshot.ensure_inputs` (ที่ `deepdive.py data` เรียก) รัน extract_mda ของโรงพยาบาลเมื่อเห็น `combined_mda_all.md` และจะรัน extract_financials ทับ financials.json ถ้าไฟล์ raw ใหม่กว่า — ผลงาน phase 3 ถูกเขียนทับเงียบ ๆ ได้
+- **How:** `deepdive.factory_stock()` → `deepdive_factory.build_pack` (ไม่มี ensure_inputs) + เทสต์ `test_deepdive_factory.test_no_mda_json_written`; เสนอ retro: ให้ `ensure_inputs` เองหยุดเมื่อ extractor เป็นของโรงงาน
+- **Case:** TMW 27 พ.ย. 2569 — รันบนสำเนาแล้วได้ `TMW_mda.json` จาก extractor ของ รพ.
+
+### L24 — ค่าเริ่มต้นที่ยืมจากอุตสาหกรรมอื่นกลายเป็นความเห็น: peers / sector / เกณฑ์ / คะแนน ต้องมาจากเจ้าของเท่านั้น | status: new
+- **Rule:** ในโหมดโรงงาน ชุดเปรียบเทียบ (peers, sector) และเกณฑ์ตัดสิน (phase, คะแนนคุณภาพ, ฐานแนวโน้มที่ข้ามปี) ไม่มีค่าเริ่มต้น; ไม่มีการเลือกของเจ้าของ = แสดงตัวเลขดิบ + "รอเจ้าของ"
+- **Why:** digest เดิมของ TMW ใช้ peers โรงพยาบาล 30 ตัวและ sector Hospital แล้วคำนวณ Downside 20.82 บาทจาก P/E ต่ำสุดของโรงพยาบาลหมวดเดียวกัน (CMR 2.0 เท่า) — ตัวเลขดูน่าเชื่อแต่ไม่มีความหมาย และขัด L20
+- **How:** `deepdive_factory.py` อ่าน assumptions `peers` / `sectors` / `trend_base`; `PENDING_PHASE` / `PENDING_SCORE`; preflight 4 VALUATION โหมดโรงงาน FAIL เมื่อมี scenario หรือคำว่า มูลค่าเหมาะสม / ราคาเป้าหมาย ก่อนอนุมัติ
+- **Case:** TMW 27 พ.ย. 2569 digest ก่อนแก้ (`deepdive.py data`)
+
+### L25 — คำค้นภาษาไทยผ่าน `fold()` ไม่สนวรรณยุกต์: ทดสอบ regex กับข้อความจริงก่อนใช้ | status: new
+- **Rule:** regex ที่ผ่าน `extract_mda.fold` ต้องมีเทสต์กับบรรทัดจริงที่ไม่ควรตรง; หลีกเลี่ยงคำสั้นที่ต่างกันแค่วรรณยุกต์
+- **Why:** คำค้นกำลังการผลิต `ตัน\s*ต่อ` ไปตรงกับ "กำไรขั้น**ต้นต่อ**รายได้" ใน MD&A เกือบทุกฉบับ รายการที่ให้ผู้เขียนไปอ่านจึงเต็มไปด้วยบรรทัดที่ไม่เกี่ยว
+- **How:** `deepdive_factory.CAP_RX` ใช้ `(ตัน|ชิ้น)\s*(ต่อ|/)\s*(ปี|เดือน|วัน)` + เทสต์ `test_guru_name_and_capacity`
+- **Case:** TMW 27 พ.ย. 2569 CAPACITY candidates ก่อนแก้
+
 ---
 
 ### Pending (เจ้าของยังไม่ตัดสิน — ยังไม่ใช่บทเรียน)

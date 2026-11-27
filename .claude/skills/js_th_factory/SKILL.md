@@ -8,7 +8,11 @@ description: WORK IN PROGRESS (phase 3 of 6, forked 26 Nov 2569 - do not run for
 > **Status 26 Nov 2569: phase 2 done** (`scripts/fiscal.py` = every period/date; preflight 11 FISCAL; CHARS also checks
 > AGENTS.md + memory.md; ledger / external_sources / js_report / notes_q / quarter_sources use the stock's fiscal year;
 > FS Thai before English incl. `<sub>_en`). **Phase 3 done** (S1 model: `extract_fs_lake.py`, `fs_notes_factory.py`,
-> `build_finance_sheet.py` factory mode). Everything else below (S2-S9 text, deepdive, quarterly narrative) is still the
+> `build_finance_sheet.py` factory mode). **S2 data done 27 Nov 2569:** `deepdive.py data` dispatches to
+> `deepdive_factory.py` (factory digest: fiscal month ranges, segments, inventory, nature, current multiples only - L20;
+> phase / score / peers / sector say "รอเจ้าของ" until the owner decides; assumptions `peers`, `sectors`, `trend_base`);
+> preflight 4 VALUATION and 8 ORIGIN have a factory mode; `deepdive.py render/check` stop for a factory stock (phase 4).
+> Everything else below (S3-S9 text, deepdive render, narrative) is still the
 > hospital text and logic (SSO, beds, OPD/IPD). Do not run reports on a factory stock until phase 4-5.
 > Plan and phase status: `D:\.AI\my_project\my_th_factory\doc\BLUEPRINT.md` §5.
 

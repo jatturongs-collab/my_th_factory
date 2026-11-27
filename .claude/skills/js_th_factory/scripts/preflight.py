@@ -12,10 +12,13 @@ Checks only the ticker given (never all hospitals). Fail-closed: an error inside
   3 PRICE      price used by the report is not older than the newest SET factsheet on disk (work + mydata_bot staging),
                and the narrative text quotes no other price of this stock ('ราคา x บาท' within ±25% of it)
   4 VALUATION  FY1 profit >= 9M actual; downside profit <= FY1 profit
+               (factory, L20: until valuation.approved = true there must be no fair value / scenario in the deep-dive
+               data pack or the narratives; approved -> the same checks)
   5 THESIS     "?" / "ต้องถาม" in thesis.md while nlm_brief.md / nlm_qa.md mention the topic
   6 WORK<PUB   work file older than (and different from) its published copy in reports\<T>\
   7 LEDGER     source_ledger.py <T> <Q> --check is OK
-  8 ORIGIN     every file in reports\<T>\ comes from a known script / pattern
+  8 ORIGIN     every file in reports\<T>\ comes from a known script / pattern (factory: + kill_criteria.json,
+               finance_model_vN; no hospital SSO workbook pattern)
   9 CHARS      no control characters in source_notes.md, thesis.md, the narrative, assumptions (broken Windows paths)
                  a stray carriage return inside a line counts too (memory.md L11 case 2); also the project rule files
                  AGENTS.md and memory.md, where a TAB counts too ('scripts\tiers.py' -> 'scripts<TAB>iers.py', L11)
@@ -234,7 +237,41 @@ def narrative_prices(nar, price):
     return out
 
 
+def factory_ctx(t, ctx):
+    """factory stock? (financials from extract_fs_lake.py, or assumptions sector 'factory'); no financials = not factory"""
+    f = ctx["rep"] / ("%s_financials.json" % t)
+    return (f.is_file() and is_factory(load(f))) or ctx["asm"].get("sector") == "factory"
+
+
+RE_FAIR = re.compile(r"มูลค่าเหมาะสม|ราคาเป้าหมาย|ราคาเหมาะสม|fair\s*value|target\s*price", re.I)
+
+
+def factory_valuation(t, q, ctx):
+    """factory (memory.md L20): no owner-approved valuation = no fair value anywhere the writers read; the data pack
+    carries current multiples only. Approved -> the same checks as a hospital (fiscal keys: Q3 = 9M of the fiscal year)."""
+    v = ctx["asm"].get("valuation") or {}
+    if v.get("approved"):
+        return None                                    # fall through to the generic checks
+    out, rep = [], ctx["rep"]
+    dd = rep / ("%s_deepdive_data.json" % t)
+    if dd.is_file():
+        vb = load(dd).get("val_block") or {}
+        if vb.get("ok") or vb.get("scenarios") or vb.get("end_state"):
+            out.append("%s has valuation scenarios but valuation.approved is not true (L20) - rerun deepdive.py data" % dd.name)
+    for nar in [rep / ("%s_deepdive_narrative.json" % t), rep / ("%s_quarterly_narrative_%s.json" % (t, key_to_be(q)))]:
+        if nar.is_file():
+            hits = sorted(set(m.group(0) for m in RE_FAIR.finditer(nar.read_text(encoding="utf-8", errors="ignore"))))
+            if hits:
+                out.append("%s mentions %s but valuation.approved is not true (L20) - remove it or the owner approves "
+                           "the assumptions" % (nar.name, ", ".join(hits)))
+    return out
+
+
 def c4_valuation(t, q, ctx):
+    if factory_ctx(t, ctx):
+        res = factory_valuation(t, q, ctx)
+        if res is not None:
+            return res
     v, out = ctx["asm"].get("valuation") or {}, []
     fy1 = (((v.get("forecast") or {}).get("fy1")) or {}).get("np")
     if fy1 is None:
@@ -309,8 +346,13 @@ def c7_ledger(t, q, ctx):
     return []
 
 
-def known_patterns(t):
+def known_patterns(t, factory=False):
     T = re.escape(t)
+    if factory:      # factory outputs; the hospital-only ad hoc SSO workbook pattern does not apply
+        return [p for p in known_patterns(t) if "SSO" not in p[0]] + [
+            (r"%s_kill_criteria\.json" % T, "thesis_kpi.py (kill criteria Now values from financials.json)"),
+            (r"%s_finance_model_v\d+\.(md|xlsx)" % T, "build_finance_sheet.py (factory model) + publish"),
+        ]
     return [
         (r"%s-FACTS\.md" % T, "build_facts.py"),
         (r"%s_DeepDive_Report_\d{4}-v\d+\.(md|html)" % T, "deepdive.py render + lake_adapter --publish"),
@@ -334,7 +376,7 @@ def known_patterns(t):
 
 
 def c8_origin(t, q, ctx):
-    pats = [re.compile(p) for p, _ in known_patterns(t)]
+    pats = [re.compile(p) for p, _ in known_patterns(t, factory_ctx(t, ctx))]
     out = []
     for f in sorted((REPORTS / t).iterdir()):
         if f.is_dir() or f.name.startswith("~$"):        # ~$ = Excel lock file while a workbook is open
