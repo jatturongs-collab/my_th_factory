@@ -1,6 +1,6 @@
 ---
 name: js_th_factory
-description: WORK IN PROGRESS (phase 3 of 6, forked 26 Nov 2569 - do not run for reports yet). Deep-dive of a SET/mai-listed Thai factory or manufacturing stock (TMW, UTP, TOG, HTECH, TRT ...) from the data lake - 10-tab model, K. Pop five-phase annual deep-dive (S0-S9) and quarterly update, with operating-leverage analysis, non-calendar fiscal years, every number sourced. Thai factory stocks only.
+description: WORK IN PROGRESS (phase 4 of 6 done 27 Nov 2569 - annual + quarterly reports run for TMW). Deep-dive of a SET/mai-listed Thai factory or manufacturing stock (TMW, UTP, TOG, HTECH, TRT ...) from the data lake - 10-tab model, annual deep-dive in the owner's priorities 1-5 (S0-S9, guru view instead of K. Pop phases) and quarterly update, with operating-leverage analysis, non-calendar fiscal years, every number sourced. Thai factory stocks only.
 ---
 
 # js_th_factory (SET/mai factory stocks) - WORK IN PROGRESS
@@ -11,9 +11,11 @@ description: WORK IN PROGRESS (phase 3 of 6, forked 26 Nov 2569 - do not run for
 > `build_finance_sheet.py` factory mode). **S2 data done 27 Nov 2569:** `deepdive.py data` dispatches to
 > `deepdive_factory.py` (factory digest: fiscal month ranges, segments, inventory, nature, current multiples only - L20;
 > phase / score / peers / sector say "รอเจ้าของ" until the owner decides; assumptions `peers`, `sectors`, `trend_base`);
-> preflight 4 VALUATION and 8 ORIGIN have a factory mode; `deepdive.py render/check` stop for a factory stock (phase 4).
-> Everything else below (S3-S9 text, deepdive render, narrative) is still the
-> hospital text and logic (SSO, beds, OPD/IPD). Do not run reports on a factory stock until phase 4-5.
+> preflight 4 VALUATION and 8 ORIGIN have a factory mode. **Phase 4 Mode 1 done 27 Nov 2569:** `deepdive.py check/render`
+> dispatch to `render_deepdive_factory.py` (sections = owner priorities 1-5, narrative schema
+> `references/factory_narrative_schema.md`, factory S6 lanes below, `question_bank_factory.md`, `factory_taxonomy.md`,
+> factory items in `gates.md`, `assets/thesis_TEMPLATE_factory.md`). Hospital text below (SSO, beds, OPD/IPD) is kept
+> for the hospital path only; where a factory row exists, it wins.
 > Plan and phase status: `D:\.AI\my_project\my_th_factory\doc\BLUEPRINT.md` §5.
 
 Forked from `D:\.AI\my_project\my_th_hospital\.claude\skills\js_th_hospital\` (26 Nov 2569).
@@ -25,7 +27,7 @@ Root rules: `D:\.AI\my_project\my_th_factory\AGENTS.md` (Thai replies, never inv
   (4) capacity / utilization, (5) competitors, customers, substitutes. No K. Pop phase thresholds: use the owner-chosen
   guru view (TMW: ohm150). The hospital principles below are kept only for reference.
 - Owner's 3 principles (hospital): `references/analyst_playbook.md` §1c - (1) margin ladder, (2) read mix before volume, (3) SSO is also a funnel.
-- Revenue splits: dimensions D1-D7 in `references/hospital_taxonomy.md`, reading rules `analysis_rules.md` §3e, the stock's own lines (with lake file:line) in `references/revenue_presentation.md` - read its section before `mix_notes`.
+- Revenue splits: factory = F1-F6 / C1-C4 in `references/factory_taxonomy.md`; hospital = D1-D7 in `references/hospital_taxonomy.md`, reading rules `analysis_rules.md` §3e, the stock's own lines (with lake file:line) in `references/revenue_presentation.md` - read its section before `mix_notes`.
 - K. Pop model: phases **Investment, Cost peak, Harvest, Late harvest, Saturation**; value on normal profit; downside
   test = what is left if the thesis fails; upside = profit after operating leverage x fair P/E. CAPM / payout scenarios =
   analyst overlay, labelled. Detail: `SKILL_legacy.md`, `references/deepdive_rules.md`.
@@ -50,7 +52,7 @@ Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `pyth
 | S0 | `lake_adapter.py <T>` - build/refresh `work\<T>\` (lake FS + MD&A + One Report + gurus over the Thstock seed; `lake_gap.py` writes `work\<T>\_LAKE_GAP.md` = what still came from outside the lake). Then `source_ledger.py <T> <latest Q>` -> `reports\<T>\sources_used_<Q>.md`: show the owner the list, flags and the Lake gaps section before writing; never search other folders for a gap - the owner fixes the fetch chain (read project `memory.md` first) | 0 |
 | S1 | Only if the workbook is needed or stale: `extract_fs_lake.py <T>` (factory: lake FS statements + notes, company period keys, tie-out must say 0 failed; replaces `extract_financials.py`), `build_finance_sheet.py build -f <W>\report\<T>_financials.json -a <W>\report\<T>_assumptions.json -o <W>\report` (factory mode when the financials come from `extract_fs_lake.py`: single entity, Segments / Inventory / Nature tabs, headers 'FY2568 (เม.ย.68–มี.ค.69)', CAPEX = cash paid only, no fair value until `valuation.approved` - memory.md L19/L20; `init --set-factsheet <lake>\references\*_FACTSHEET_set-data.json` drafts market data only), `check_workbook.py` until CLEAN (`references/workflow_finance_sheet.md`) | 0 |
 | S2 | `deepdive.py data --stock-dir "$W" --ticker <T>` -> read the digest (about 4k tokens). Note ROOTS and INCOMPLETE INPUTS lines. Then `preflight.py <T> <Q>` (11 checks for this ticker only: STALE, MISSING, PRICE (incl. prices quoted in the narrative), VALUATION, THESIS, WORK<PUB, LEDGER, ORIGIN, CHARS, GURU, FISCAL; result also in `reports\<T>\preflight_<Q>.md`). FAIL -> stop, show the owner the table, fix the data or the owner writes `reports\<T>\waivers.md` (the AI never writes it; a hook blocks it). `render` and `deepdive_workbook.py` run the same gate and refuse on FAIL | low |
-| S3 | **NotebookLM Q&A**: first the owner's set `reports\<T>\<T>_nlm_questions.md` (`nlm_questions.py <T>` -> `reports\<T>\questions_vN.json` -> `nlm_ask.py <T> <json>`), then `references/question_bank_hospital.md` (factory bank = phase 4) -> `reports\<T>\nlm_qa.md`. Ask only what the digest lacks; max 3 in flight. **Do not read One Report / MD&A / Oppday files whole**; open a cited page only to verify a number that drives a conclusion | medium |
+| S3 | **NotebookLM Q&A**: first the owner's set `reports\<T>\<T>_nlm_questions.md` (`nlm_questions.py <T>` -> `reports\<T>\questions_vN.json` -> `nlm_ask.py <T> <json>`), then `references/question_bank_factory.md` (hospital: `question_bank_hospital.md`) -> `reports\<T>\nlm_qa.md`. Ask only what the digest lacks; max 3 in flight. **Do not read One Report / MD&A / Oppday files whole**; open a cited page only to verify a number that drives a conclusion | medium |
 | S4 | `guru_digest.py <T>` -> for each guru marked NEW/STALE, read his files once, write `references\guru\<name>\DIGEST.md` (<= 60 lines, file:line, labelled opinion), then `--stamp <name>`. OK = read DIGEST only | 0 if cached |
 | S5 | `build_facts.py <T>` -> `reports\<T>\<T>-FACTS.md`. Append verified NotebookLM figures under its NotebookLM block | 0 + small |
 | S6 | **Waves** (below) -> `merge_lanes.py <T>` -> `work\<T>\report\<T>_deepdive_narrative.json` | medium |
@@ -108,6 +110,21 @@ guru `DIGEST.md`s, `thesis.md`, `references/deepdive_narrative_schema.md`, the p
 | P parent (you, after A-C) | `headline`, `summary`, `verdict`, `external` |
 
 Every number either appears in the digest/FACTS or carries `src`; computed figures say how. Unknown = say not disclosed.
+
+**Factory stocks (owner 27 Nov 2569)** - schema `references/factory_narrative_schema.md`, example in that file; inputs as above
+plus `reports\<T>
+lm_brief.md` and `reports\<T>\<T>_leading_<Q>.md`; no `assets/VIH_...` example, no K. Pop checklist:
+
+| Lane | Keys -> `work\<T>
+eport\_lane_<X>.json` |
+|---|---|
+| A engine & cost (priorities 1-2) | `profit_engine` (`notes`, `leading` with src, `future`), `raw_materials` |
+| B operations & market (priorities 3-5) | `sga`, `capacity` (`rows` with src, `notes`), `market` (`customers`, `competitors`, `substitutes`, `notes`), `financial_notes` |
+| C judgement | `guru_view` (one row or more per guru, `who`), `expectation` (current multiples only), `pivot`, `pending`, `conflicts`, `explanations` (every digest flag) |
+| P parent (you, after A-C) | `headline`, `summary`, `verdict`, `external` |
+
+Every company period in text = label + month range on first use in an item (`FY2568 (เม.ย.68–มี.ค.69)`, L17); no fair value
+before `valuation.approved` (L20/L24); no K. Pop phase names outside `guru_view`; no `peers_notes` when `peers` = [].
 
 ## Files
 - New: `scripts/lake_adapter.py`, `intake_extras.py` (copy CV / guru files into the lake with standard names),

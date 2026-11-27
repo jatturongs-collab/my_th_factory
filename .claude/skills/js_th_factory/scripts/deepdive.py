@@ -771,8 +771,41 @@ def factory_stock(sd, ticker):
     return DF if DF.is_factory(sd, ticker) else None
 
 
-PHASE4 = ("STOP: %s is a factory stock - the factory deep-dive %s is phase 4 (not built yet). "
-          "Run `deepdive.py data` for the S2 digest.")
+def factory_pack(sd, a):
+    """factory data pack: always rebuilt from financials.json by deepdive_factory (never the hospital extractors, L23)"""
+    import deepdive_factory as DF
+    p = DF.build_pack(sd, a.ticker)
+    json.dump(p, open(os.path.join(sd, "report", "%s_deepdive_data.json" % a.ticker), "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1, default=str)
+    return json.loads(json.dumps(p, ensure_ascii=False, default=str))
+
+
+def factory_check(sd, a):
+    import render_deepdive_factory as RF
+    p = factory_pack(sd, a)
+    nar = S.load_json(a.narrative or os.path.join(sd, "report", "%s_deepdive_narrative.json" % a.ticker))
+    if not nar:
+        print("no narrative file")
+        return 2
+    probs = RF.check(p, nar)
+    for x in probs:
+        print("  ⚠", x)
+    print("RESULT: %s (%d issue%s)" % ("CLEAN ✅" if not probs else "REVIEW", len(probs), "" if len(probs) == 1 else "s"))
+    return 0 if not probs else 1
+
+
+def factory_render(sd, a, PF):
+    import render_deepdive_factory as RF
+    PF.gate(a.ticker)
+    p = factory_pack(sd, a)
+    nar_p = a.narrative or os.path.join(sd, "report", "%s_deepdive_narrative.json" % a.ticker)
+    nar = {} if a.auto else S.load_json(nar_p)
+    probs = RF.check(p, nar) if nar else []
+    md, html = RF.write(p, nar, os.path.join(sd, "report"), probs, a.version)
+    print("✅ %s\n✅ %s%s" % (md, html, "" if nar else "   (automatic narrative — no %s)" % os.path.basename(nar_p)))
+    if probs:
+        print("⚠ %d narrative issue(s) — listed in section 9" % len(probs))
+    return 0
 
 
 def cmd_data(a):
@@ -796,7 +829,7 @@ def cmd_data(a):
 def cmd_check(a):
     sd = sdir_for(a)
     if factory_stock(sd, a.ticker):
-        sys.exit(PHASE4 % (a.ticker, "narrative check"))
+        return factory_check(sd, a)
     p = S.load_json(os.path.join(sd, "report", "%s_deepdive_data.json" % a.ticker)) or build_pack(sd, a.ticker)
     nar = S.load_json(a.narrative or os.path.join(sd, "report", "%s_deepdive_narrative.json" % a.ticker))
     if not nar:
@@ -813,7 +846,7 @@ def cmd_render(a):
     import preflight as PF                     # gate (memory.md L7): no render while preflight FAILs; owner waives in reports/<T>/waivers.md
     sd = sdir_for(a)
     if factory_stock(sd, a.ticker):
-        sys.exit(PHASE4 % (a.ticker, "render"))
+        return factory_render(sd, a, PF)
     PF.gate(a.ticker)
     import render_deepdive as R
     p = build_pack(sd, a.ticker, a.rebuild, quiet=True, peers=a.peers.split(",") if getattr(a, "peers", None) else None)
