@@ -142,6 +142,12 @@
 - **How:** `render_deepdive_factory._all_strings` + เทสต์ `test_capacity_rows_leading_flags_ctrl` (27 พ.ย. 2569); `render_quarterly.check` ยังใช้แบบเดิม (เสนอแก้ตอน retro)
 - **Case:** เทสต์ใหม่ของ Mode 1 โรงงาน 27 พ.ย. 2569 ไม่ผ่านรอบแรกเพราะเหตุนี้
 
+### L27 — "ปีล่าสุดที่ปิดแล้ว" ขึ้นกับไตรมาสที่รัน: Q4 = ปีนั้นเอง ไม่ใช่ปีก่อน | status: new
+- **Rule:** สคริปต์ที่วางตัวเลขรายปี "ล่าสุด" (DPS, EPS, ฤดูกาล) ต้องหาปีจากข้อมูล (ปีสุดท้ายใน financials.json / Q4 = ปีที่ปิดแล้ว) ห้ามใช้ "ปีก่อนไตรมาสปัจจุบัน" ตายตัว
+- **Why:** tearsheet เขียนไว้สำหรับไตรมาสกลางปี (fy_prev = ce − 1) พอรายงานประจำปีเรียกที่ Q4-2568 DPS 4.07 ของ FY2568 ไปอยู่ใต้ FY2567 และกราฟปันผลไม่มี FY2568 — ตัวเลขถูกแต่ผิดปี
+- **How:** `tearsheet.build` ใช้ `last_full` (Q4 = ce) + DPS วางที่ปีสุดท้ายใน financials.json; เทสต์ `test_tearsheet.test_q4_dividend_window_ends_at_that_year` (27 พ.ย. 2569)
+- **Case:** TMW DeepDive 2568 v2 ฉบับแรก (ย้ายไป `work\TMW\report\_superseded\` ไม่ได้ publish)
+
 ---
 
 ### Pending (เจ้าของยังไม่ตัดสิน — ยังไม่ใช่บทเรียน)

@@ -697,10 +697,18 @@ def cmd_render(a):
     if mdp.exists() or hp.exists():
         sys.exit("STOP: %s exists — never overwrite a version" % mdp.name)
     html = R.md_to_html(md, "%s %s" % (T, per))
-    if pk.get("model") == "factory":
-        md, html = __import__("quarterly_factory").finish(md, html, pk)
+    ts = None
+    if pk.get("model") == "factory":                   # one tearsheet build: its panels go into the report, its page beside it
+        QF = __import__("quarterly_factory")
+        ts = QF.tearsheet(pk)
+        md, html = QF.finish(md, html, pk, parts=ts["parts"], css=ts["css"])
     mdp.write_text(md, encoding="utf-8")
     hp.write_text(html, encoding="utf-8")
+    if ts:
+        import tearsheet as TS
+        tp = TS.next_path(out, T, per)
+        tp.write_text(ts["page"], encoding="utf-8")
+        print("-> %s (tearsheet; N/A cells for the owner:)\n%s" % (tp, TS.gap_text(ts["gaps"])))
     print("preflight (quarterly subset) PASS · narrative %s" % ("AUTO placeholders" if nar.get("_auto") else "CLEAN"))
     print("-> %s\n-> %s" % (mdp, hp))
     return 0

@@ -194,11 +194,15 @@ def publish(t):
     dst.mkdir(parents=True, exist_ok=True)
     n = 0
     for p in sorted(src.glob("%s_DeepDive_Report_*" % t)) + sorted(src.glob("%s_Deepdive_*_v*.xlsx" % t)) + \
+             sorted(src.glob("%s_tearsheet_Q4-*-v*.html" % t)) + \
              [q for q in (src / ("%s_deepdive_narrative.json" % t),) if q.exists()]:
         d = dst / p.name
         if d.exists() and not p.name.endswith("narrative.json"):
             continue
         if p.name.endswith("narrative.json"):
+            prev = sorted(dst.glob("%s_deepdive_narrative_*.json" % t))
+            if prev and prev[-1].read_bytes() == p.read_bytes():      # unchanged since the last publish: no new copy
+                continue
             d = dst / ("%s_deepdive_narrative_%s.json" % (t, datetime.now().strftime("%Y%m%d-%H%M")))
         shutil.copy2(p, d); n += 1; print("  published %s" % d.name)
     print("published %d file(s) -> %s" % (n, dst))

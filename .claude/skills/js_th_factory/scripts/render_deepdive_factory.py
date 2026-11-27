@@ -16,6 +16,7 @@ from pathlib import Path
 
 import fiscal
 import render_quarterly as R
+import tearsheet as TS                    # the factory skill's only chart engine (owner 27 Nov 2569)
 import tiers
 
 HERE = Path(__file__).resolve().parent
@@ -405,6 +406,8 @@ def build_md(p, nar, problems=()):
               [[r["label"]] + ["%s (%s)" % (n2(r["vals"].get(c)), pc(r["share"].get(c))) for c in fys] for r in p["geo_rows"]])
     pe = nar.get("profit_engine") or {}
     pe = pe if isinstance(pe, dict) else {"notes": pe}
+    w("")
+    w(TS.MARK % "seg")
     w("\n### แนวโน้มที่ผ่านมา")
     bullets(o, pe.get("notes"), "ยังไม่มีบทวิเคราะห์")
     w("\n### อนาคต: leading indicator ของตลาดปลายทาง (Tier 3 — เบาะแส ไม่ใช่ตัวเลขในตาราง)")
@@ -431,6 +434,8 @@ def build_md(p, nar, problems=()):
     rows += [["GPM รวม"] + [pc(L[c].get("gpm")) for c in fys], ["DIO (วัน)"] + [n2(L[c].get("dio"), 0) for c in fys]]
     table(o, ["ล้านบาท (% ต่อรายได้)"] + [short(c) for c in fys], rows)
     legend(o, p, fys)
+    w("")
+    w(TS.MARK % "inv")
     w("")
     bullets(o, nar.get("raw_materials"), "ยังไม่มีบทวิเคราะห์")
 
@@ -504,6 +509,8 @@ def build_md(p, nar, problems=()):
     w("CAGR %d ปี: %s · %d ปีจาก %s: %s" % (p["n_years"], ", ".join("%s %s" % (k, pc(v)) for k, v in p["cagr"].items()),
                                          p["trend_years"], short(p["trend_base"]), ", ".join("%s %s" % (k, pc(v)) for k, v in p["cagr3"].items())))
     w("")
+    w(TS.MARK % "annual")
+    w("")
     bullets(o, nar.get("financial_notes"))
 
     # §8 multiples only
@@ -554,6 +561,28 @@ def stem(p):
     return "%s_DeepDive_Report_%d" % (p["ticker"], int(last[-4:]) + 543)
 
 
+TS_MD = {"seg": "*(กราฟ REVENUE BY SEGMENT และ GP% BY SEGMENT 16 ไตรมาสจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "inv": "*(กราฟ INVENTORY vs ลูกหนี้การค้า / DIO จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "annual": "*(กราฟรายปี 3 ปีบัญชีและปันผลจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*"}
+
+
+def annual_quarter(p):
+    """the tearsheet of an annual report ends at Q4 of the last full fiscal year (FY2025 -> Q4-2568)"""
+    return "Q4-%d" % (int(p["fys"][-1][-4:]) + 543)
+
+
+def tearsheet_blocks(p):
+    """-> (blocks, css, ts or None); a tearsheet that cannot be built leaves a visible flag, never a silent gap"""
+    try:
+        ts = TS.for_stock(p["stock_dir"], p["ticker"], annual_quarter(p))
+    except TS.Stop as e:
+        flag = "<p><b>[FLAG: TEARSHEET]</b> %s</p>" % R.esc_md(str(e))
+        return {k: flag for k in TS_MD}, None, None
+    pt = ts["parts"]
+    return ({"seg": '<div class="g">%s%s</div>' % (pt["seg_rev"], pt["seg_gp"]), "inv": '<div class="g">%s</div>' % pt["inv"],
+             "annual": '<div class="g two">%s%s</div>' % (pt["annual"], pt["div"])}, ts["css"], ts)
+
+
 def write(p, nar, outdir, problems=(), version=None):
     s = stem(p)
     v = int(version) if version else R.next_version([outdir, os.path.join(JS["reports_root"], p["ticker"])], s)
@@ -561,6 +590,13 @@ def write(p, nar, outdir, problems=(), version=None):
     if os.path.exists(md_p) or os.path.exists(html_p):
         raise SystemExit("STOP: %s already exists - versions are never overwritten" % md_p)
     md = build_md(p, nar, list(problems))
+    html = R.md_to_html(md, "%s Deep-Dive %s" % (p["ticker"], short(p["fys"][-1])))
+    blocks, css, ts = tearsheet_blocks(p)
+    md, html = TS.swap(md, html, blocks, TS_MD, css)
     open(md_p, "w", encoding="utf-8").write(md)
-    open(html_p, "w", encoding="utf-8").write(R.md_to_html(md, "%s Deep-Dive %s" % (p["ticker"], short(p["fys"][-1]))))
+    open(html_p, "w", encoding="utf-8").write(html)
+    if ts:                                           # the one-page tearsheet of the same fiscal year, beside the report
+        tp = TS.next_path(Path(outdir), p["ticker"], ts["quarter"])
+        tp.write_text(ts["page"], encoding="utf-8")
+        print("-> %s (tearsheet)" % tp)
     return md_p, html_p

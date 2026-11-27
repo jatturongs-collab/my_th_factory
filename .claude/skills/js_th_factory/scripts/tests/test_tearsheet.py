@@ -55,6 +55,19 @@ class TMW(unittest.TestCase):
         self.assertIn("Backlog (Oppday, Tier 2)", gaps)
         self.assertNotIn("มูลค่าเหมาะสม", page.replace("ไม่มีมูลค่าเหมาะสม", ""))
 
+    def test_q4_dividend_window_ends_at_that_year(self):
+        """annual report tearsheet (Q4): EPS/DPS run to the closed year and the DPS sits on the newest FY, not a year early"""
+        asm = {"market": {"dps_last_fy": 4.07, "dps_note": "FY2568"}}
+        _, _, q4 = TS.build("TMW", "Q4-2568", assumptions=asm)
+        div = q4["parts"]["div"]
+        self.assertIn("FY2568", div)
+        self.assertNotIn("FY2563", div)                                    # five years: FY2564..FY2568
+        _, _, q2 = TS.build("TMW", "Q2-2569", assumptions=asm)
+        self.assertIn("FY2568", q2["parts"]["div"])                        # mid-year: the same newest FY
+        for meta in (q4, q2):
+            i = meta["parts"]["div"].index("4.07")
+            self.assertGreater(i, meta["parts"]["div"].index("FY2567"))     # DPS drawn after the FY2567 tick, on FY2568
+
 
 if __name__ == "__main__":
     unittest.main()

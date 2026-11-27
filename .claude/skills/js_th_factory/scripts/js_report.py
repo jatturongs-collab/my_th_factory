@@ -102,14 +102,15 @@ def publish_quarterly(ticker, period):
     src, dst = WORK / ticker / "report", REPORTS / ticker
     dst.mkdir(parents=True, exist_ok=True)
     n = 0
-    for p in sorted(src.glob("%s_Quarterly_Report_%s-v*.*" % (ticker, period))):
+    for p in sorted(src.glob("%s_Quarterly_Report_%s-v*.*" % (ticker, period))) +              sorted(src.glob("%s_tearsheet_%s-v*.html" % (ticker, period))):          # factory one-pager (tearsheet.py)
         if p.suffix not in (".md", ".html") or (dst / p.name).exists():
             continue
         shutil.copy2(p, dst / p.name)
         n += 1
         print("  published %s" % p.name)
     nar = src / ("%s_quarterly_narrative_%s.json" % (ticker, period))
-    if nar.is_file():
+    prev = sorted(dst.glob("%s_quarterly_narrative_%s_*.json" % (ticker, period)))
+    if nar.is_file() and not (prev and prev[-1].read_bytes() == nar.read_bytes()):   # unchanged: no new copy
         d = dst / ("%s_quarterly_narrative_%s_%s.json" % (ticker, period, datetime.now().strftime("%Y%m%d-%H%M")))
         shutil.copy2(nar, d)
         n += 1

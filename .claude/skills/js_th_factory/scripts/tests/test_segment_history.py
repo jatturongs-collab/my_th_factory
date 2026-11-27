@@ -23,12 +23,6 @@ class History(unittest.TestCase):
         self.assertAlmostEqual(c["seg"]["seg2"]["gp_share"], 110 / 119)
         self.assertAlmostEqual(c["gpm"], 119 / 500)
 
-    def test_svg_has_three_panels_no_dual_axis(self):
-        svg = SH.svg(SH.history(FIN, "TMW"), "TMW")
-        self.assertEqual(svg.count('class="t"'), 3)
-        self.assertIn("<title>", svg)
-        self.assertIn("--series-1:#2a78d6", svg)
-
 
 if __name__ == "__main__":
     unittest.main()

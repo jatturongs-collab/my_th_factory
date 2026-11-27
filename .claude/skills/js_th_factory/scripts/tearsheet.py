@@ -631,11 +631,14 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
 
     # ---- S7 dividends
     mk = assumptions.get("market") or {}
-    fy5 = ["FY%d" % y for y in range(ce - 5, ce)]
+    last_full = ce if q == 4 else ce - 1                   # Q4 closes the year: the annual report's tearsheet ends there
+    fy5 = ["FY%d" % y for y in range(last_full - 4, last_full + 1)]
     eps_a = [D.get("eps", k, "EPS")[0] for k in fy5]
+    # assumptions `dps_last_fy` = DPS of the newest fiscal year in financials.json (dps_note names it); never shifted
+    dps_fy = "FY%d" % max(fin.get("years") or [last_full])
     dps_a = []
     for k in fy5:
-        if k == fy_prev and mk.get("dps_last_fy") is not None:
+        if k == dps_fy and mk.get("dps_last_fy") is not None:
             dps_a.append(float(mk["dps_last_fy"]))
         else:
             dps_a.append(None)
@@ -651,7 +654,7 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     s7b = [dict(name="EPS (ไตรมาส)", kind="bar", vals=eps_q, color=LBLUE, fmt=f_eps),
            dict(name="Interim DPS", kind="bar", vals=[None] * len(qcur), color=GREEN, fmt=f_eps)]
     # revenue share by fiscal quarter, average over the last 3 complete fiscal years
-    full = [y for y in range(ce - 1, ce - 8, -1) if all(D.get("rev_sales", qkey(y, k), gap=False)[0] is not None for k in range(1, 5))][:3]
+    full = [y for y in range(last_full, last_full - 7, -1) if all(D.get("rev_sales", qkey(y, k), gap=False)[0] is not None for k in range(1, 5))][:3]
     shares = []
     for k in range(1, 5):
         sh = [D.get("rev_sales", qkey(y, k), gap=False)[0] / sum(D.get("rev_sales", qkey(y, j), gap=False)[0] for j in range(1, 5)) for y in full]
@@ -721,6 +724,9 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
         "inv": panel("INVENTORY (แท่ง) vs ลูกหนี้การค้า / DIO", C(s5c, q16, xq, rfmt=lambda v: "%.0f" % v),
                      note="เงินรับล่วงหน้าจากลูกค้า: " + ("แสดงเป็นแท่งสีส้ม" if any(v is not None for v in adv) else "N/A (ไม่มีในงบ)")),
     }
+    parts["annual"] = "\n".join(panel(title, C(ss, ann, xa)) for title, ss in s6)
+    parts["div"] = panel("DIVIDEND: EPS vs DPS / PAYOUT", C(s7a, fy5, [disp(k).replace(" (", "\n(") for k in fy5], lfmt=f_eps),
+                         note="DPS: %s" % (mk.get("dps_note") or "N/A"))
     meta["parts"] = parts
     body.append('<div class="hd"><div class="tk">%s</div><div class="hx"><div class="h1">%s</div><div class="h2">%s</div></div></div>'
                 % (esc(ticker), esc(head_sub), esc(head_meta)))
@@ -739,11 +745,9 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้</div><div class="g">')
     body += [parts["seg_rev"], parts["seg_gp"], parts["inv"]]
     body.append('</div><div class="sec">ภาพรายปี — 3 ปีบัญชีล่าสุด + YTD</div><div class="g">')
-    for title, ss in s6:
-        body.append(panel(title, C(ss, ann, xa)))
+    body.append(parts["annual"])
     body.append('</div><div class="sec">ปันผล ฤดูกาล ต้นทุนการเงินและภาษี</div><div class="g">')
-    body.append(panel("DIVIDEND: EPS vs DPS / PAYOUT", C(s7a, fy5, [disp(k).replace(" (", "\n(") for k in fy5], lfmt=f_eps),
-                      note="DPS: %s" % (mk.get("dps_note") or "N/A")))
+    body.append(parts["div"])
     body.append(panel("%s QUARTERLY: EPS vs INTERIM DPS" % ("FY%d" % (ce + fiscal.BE)), C(s7b, qcur, [disp(k).replace(" (", "\n(") for k in qcur], lfmt=f_eps)))
     body.append(panel("SEASONAL: สัดส่วนรายได้ตามไตรมาส (เฉลี่ย %s)" % pie_years, pie(pie_parts) if full else '<div class="nab">N/A</div>'))
     body.append(panel("FINANCE COST (แท่ง) / EFFECTIVE TAX RATE (เส้น)", C(s4c, q16, xq, lfmt=lambda v: f_amt(v, 1))))
@@ -805,7 +809,36 @@ def embed_css(scope=".ts"):
         if sel.startswith("@") or sel in ("*", "body") or sel.startswith(".page") or sel.startswith(".hd") or sel.startswith(".tk"):
             continue
         out.append("%s{%s}" % (",".join("%s %s" % (scope, x.strip()) for x in sel.split(",")), body))
-    return "\n".join(out) + "\n%s{font-family:Sarabun,'Leelawadee UI',Tahoma,sans-serif;max-width:1540px}%s .g{grid-template-columns:1fr}%s .p{grid-column:auto}%s .p.s1 svg{max-width:760px;margin:0 auto}" % (scope, scope, scope, scope)
+    return "\n".join(out) + "\n%s{font-family:Sarabun,'Leelawadee UI',Tahoma,sans-serif;max-width:1540px}%s .g{grid-template-columns:1fr}%s .p{grid-column:auto}%s .p.s1 svg{max-width:760px;margin:0 auto}%s .g.two{grid-template-columns:repeat(2,1fr)}" % (scope, scope, scope, scope, scope)
+
+
+def for_stock(stock_dir, ticker, quarter):
+    """build from <stock_dir>/report (financials + assumptions) for a report that embeds the panels
+    -> {"page", "parts", "css", "gaps", "quarter"}; Stop when the financials are not a factory's"""
+    rdir = Path(stock_dir) / "report"
+    fp = rdir / ("%s_financials.json" % ticker)
+    if not fp.is_file():
+        raise Stop("ไม่มี %s" % fp)
+    fin = json.loads(fp.read_text(encoding="utf-8"))
+    ap = rdir / ("%s_assumptions.json" % ticker)
+    asm = json.loads(ap.read_text(encoding="utf-8")) if ap.is_file() else {}
+    page, gaps, meta = build(ticker, quarter, fin=fin, assumptions=asm)
+    return {"page": page, "parts": meta["parts"], "css": embed_css(".ts"), "gaps": gaps, "quarter": meta["quarter"]}
+
+
+MARK = "⟦ts:%s⟧"          # a paragraph of its own in the report md; swap() puts the html block there
+
+
+def swap(md, html, blocks, pointers, css=None):
+    """replace MARK % key: html gets <div class="ts">block</div> (nothing when the block is empty), md gets pointers[key]"""
+    for k in set(blocks) | set(pointers):
+        mark = MARK % k
+        md = md.replace(mark, pointers.get(k, ""))
+        b = blocks.get(k)
+        html = html.replace("<p>%s</p>" % mark, '<div class="ts">%s</div>' % b if b else "")
+    if css and "</head>" in html:
+        html = html.replace("</head>", "<style>\n%s\n</style></head>" % css, 1)
+    return md, html
 
 
 def next_path(rdir, ticker, period):

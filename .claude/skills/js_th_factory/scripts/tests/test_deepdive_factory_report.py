@@ -142,6 +142,16 @@ class Render(unittest.TestCase):
         out = tempfile.mkdtemp()
         md_p, html_p = RF.write(p, nar(), out, [], 1)
         self.assertTrue(md_p.endswith("TMW_DeepDive_Report_2568-v1.md") and os.path.isfile(html_p))
+        # tearsheet panels (owner 27 Nov 2569): html has them, md keeps a pointer, no marker left; the one-pager is written
+        md, html = open(md_p, encoding="utf-8").read(), open(html_p, encoding="utf-8").read()
+        self.assertNotIn("⟦", md + html)
+        for t in ("REVENUE BY SEGMENT", "INVENTORY (แท่ง)", "REVENUE (annual)", "DIVIDEND: EPS vs DPS"):
+            self.assertIn(t, html)
+        self.assertIn("tearsheet", md)
+        self.assertLess(html.index("REVENUE BY SEGMENT"), html.index("INVENTORY (แท่ง)"))
+        self.assertLess(html.index("INVENTORY (แท่ง)"), html.index("REVENUE (annual)"))
+        self.assertTrue(os.path.isfile(os.path.join(out, "TMW_tearsheet_Q4-2568-v1.html")))
+        self.assertEqual(RF.annual_quarter(p), "Q4-2568")
         with self.assertRaises(SystemExit):
             RF.write(p, nar(), out, [], 1)
 

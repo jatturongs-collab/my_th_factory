@@ -484,7 +484,7 @@ def build_md(pk, nar):
     return "\n".join(L) + "\n"
 
 
-TS_MARK = "⟦ts:%s⟧"          # html-only blocks swapped in by finish(); the md keeps a one-line pointer
+TS_MARK = __import__("tearsheet").MARK   # html-only blocks swapped in by finish(); the md keeps a one-line pointer
 TS_MD = {"summary": "*(ตาราง \"สรุปผลประกอบการล่าสุด\" จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "seg": "*(กราฟ REVENUE BY SEGMENT และ GP% BY SEGMENT จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "inv": "*(กราฟ INVENTORY vs ลูกหนี้การค้า / DIO จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
@@ -538,21 +538,18 @@ def cipa_png(path, zoom=1.6):
         return base64.b64encode(pix.tobytes("png")).decode("ascii")
 
 
-def tearsheet_parts(pk):
-    """the tearsheet's own panels (owner 27 Nov 2569) from the same financials.json the report used"""
+def tearsheet(pk):
+    """one tearsheet build per render (owner 27 Nov 2569: tearsheet.py is the factory skill's only chart engine)"""
     import tearsheet as TS
-    rdir = Path(pk["stock_dir"]) / "report"
-    fin = json.loads((rdir / ("%s_financials.json" % pk["ticker"])).read_text(encoding="utf-8"))
-    ap = rdir / ("%s_assumptions.json" % pk["ticker"])
-    asm = json.loads(ap.read_text(encoding="utf-8")) if ap.is_file() else {}
-    _, _, meta = TS.build(pk["ticker"], pk["quarter"]["period"], fin=fin, assumptions=asm)
-    return meta["parts"], TS.embed_css(".ts")
+    return TS.for_stock(pk["stock_dir"], pk["ticker"], pk["quarter"]["period"])
 
 
 def finish(md, html, pk, parts=None, css=None):
     """swap the TS markers: tearsheet panels / CIPA page into the html, a pointer into the md (the md stays plain text)"""
+    import tearsheet as TS
     if parts is None and any(TS_MARK % k in md for k in ("summary", "seg", "inv")):
-        parts, css = tearsheet_parts(pk)
+        ts = tearsheet(pk)
+        parts, css = ts["parts"], ts["css"]
     parts = parts or {}
     blocks = {"summary": parts.get("summary", ""),
               "seg": '<div class="g">%s%s</div>' % (parts.get("seg_rev", ""), parts.get("seg_gp", "")) if parts else "",
@@ -565,13 +562,7 @@ def finish(md, html, pk, parts=None, css=None):
                               % (cs["month"], cipa_png(cs["path"]), cs["month_th"], cs["file"]))
         except Exception as e:                     # unreadable pdf: say so in the report, never hide it
             blocks["cipa"] = "<p><b>[FLAG: CIPA_CHART]</b> เปิด %s ไม่ได้: %s</p>" % (cs["file"], e)
-    for k in ("summary", "seg", "inv", "cipa"):
-        mark = TS_MARK % k
-        md = md.replace(mark, TS_MD[k])
-        html = html.replace("<p>%s</p>" % mark, '<div class="ts">%s</div>' % blocks.get(k, "") if blocks.get(k) else "")
-    if css and "</head>" in html:
-        html = html.replace("</head>", "<style>\n%s\n</style></head>" % css, 1)
-    return md, html
+    return TS.swap(md, html, blocks, TS_MD, css)
 
 
 def check_extra(pk, nar):

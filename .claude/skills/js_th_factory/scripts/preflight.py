@@ -359,6 +359,7 @@ def known_patterns(t, factory=False):
         (r"%s_deepdive_narrative_\d{8}-\d{4}\.json" % T, "lake_adapter --publish"),
         (r"%s_Quarterly_Report_Q[1-4]-25\d\d-v\d+\.(md|html)" % T, "quarterly.py render + js_report.py publish (Mode 2)"),
         (r"%s_quarterly_narrative_Q[1-4]-25\d\d_\d{8}-\d{4}\.json" % T, "js_report.py publish (Mode 2)"),
+        (r"%s_tearsheet_Q[1-4]-25\d\d-v\d+\.html" % T, "tearsheet.py via quarterly/deepdive render + publish (factory charts)"),
         (r"%s_assumptions\.json" % T, "owner-approved assumptions"),
         (r"sources_used_Q[1-4]-25\d\d\.md", "source_ledger.py"),
         (r"preflight_Q[1-4]-25\d\d\.md", "preflight.py"),

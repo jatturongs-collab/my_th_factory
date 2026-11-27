@@ -1,6 +1,6 @@
 ---
 name: js_th_factory
-description: WORK IN PROGRESS (phase 4 of 6 done 27 Nov 2569 - annual + quarterly reports run for TMW). Deep-dive of a SET/mai-listed Thai factory or manufacturing stock (TMW, UTP, TOG, HTECH, TRT ...) from the data lake - 10-tab model, annual deep-dive in the owner's priorities 1-5 (S0-S9, guru view instead of K. Pop phases) and quarterly update, with operating-leverage analysis, non-calendar fiscal years, every number sourced. Thai factory stocks only.
+description: WORK IN PROGRESS (phase 4 of 6 done 27 Nov 2569 - annual + quarterly reports run for TMW; charts = tearsheet.py). Deep-dive of a SET/mai-listed Thai factory or manufacturing stock (TMW, UTP, TOG, HTECH, TRT ...) from the data lake - 10-tab model, annual deep-dive in the owner's priorities 1-5 (S0-S9, guru view instead of K. Pop phases) and quarterly update, with operating-leverage analysis, non-calendar fiscal years, every number sourced. Thai factory stocks only.
 ---
 
 # js_th_factory (SET/mai factory stocks) - WORK IN PROGRESS
@@ -14,7 +14,9 @@ description: WORK IN PROGRESS (phase 4 of 6 done 27 Nov 2569 - annual + quarterl
 > preflight 4 VALUATION and 8 ORIGIN have a factory mode. **Phase 4 Mode 1 done 27 Nov 2569:** `deepdive.py check/render`
 > dispatch to `render_deepdive_factory.py` (sections = owner priorities 1-5, narrative schema
 > `references/factory_narrative_schema.md`, factory S6 lanes below, `question_bank_factory.md`, `factory_taxonomy.md`,
-> factory items in `gates.md`, `assets/thesis_TEMPLATE_factory.md`). Hospital text below (SSO, beds, OPD/IPD) is kept
+> factory items in `gates.md`, `assets/thesis_TEMPLATE_factory.md`). **Charts 27 Nov 2569:** `tearsheet.py` is the only
+> chart engine for factory stocks - its panels are embedded in both reports and its one-page HTML is written beside
+> them (see "Charts" below). Hospital text below (SSO, beds, OPD/IPD) is kept
 > for the hospital path only; where a factory row exists, it wins.
 > Plan and phase status: `D:\.AI\my_project\my_th_factory\doc\BLUEPRINT.md` §5.
 
@@ -31,6 +33,10 @@ Root rules: `D:\.AI\my_project\my_th_factory\AGENTS.md` (Thai replies, never inv
 - K. Pop model: phases **Investment, Cost peak, Harvest, Late harvest, Saturation**; value on normal profit; downside
   test = what is left if the thesis fails; upside = profit after operating leverage x fair P/E. CAPM / payout scenarios =
   analyst overlay, labelled. Detail: `SKILL_legacy.md`, `references/deepdive_rules.md`.
+- **Charts (factory, owner 27 Nov 2569): `tearsheet.py` only.** Its panels (`meta["parts"]`: summary, seg_rev, seg_gp,
+  inv, annual, div) are swapped into the report HTML at `⟦ts:<key>⟧` markers by `tearsheet.swap()`; the .md keeps a
+  one-line pointer. Never draw a factory chart anywhere else (the old `segment_history` A/B/C chart was removed;
+  `segment_history.py` keeps the fiscal-year table only). `deepdive_viz.py` is the hospital path.
 - A script computes every number; the AI writes reasons with `src`. `check` must end `RESULT: CLEAN`.
 - Checklist `owner` items (b5, p3, t2-t4, g1-g3) are never answered by the AI.
 
@@ -56,9 +62,10 @@ Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `pyth
 | S4 | `guru_digest.py <T>` -> for each guru marked NEW/STALE, read his files once, write `references\guru\<name>\DIGEST.md` (<= 60 lines, file:line, labelled opinion), then `--stamp <name>`. OK = read DIGEST only | 0 if cached |
 | S5 | `build_facts.py <T>` -> `reports\<T>\<T>-FACTS.md`. Append verified NotebookLM figures under its NotebookLM block | 0 + small |
 | S6 | **Waves** (below) -> `merge_lanes.py <T>` -> `work\<T>\report\<T>_deepdive_narrative.json` | medium |
-| S7 | Fill use/how/why in the ledger, `source_ledger.py <T> <Q> --check` must say OK -> `deepdive.py check` until CLEAN -> `deepdive.py render` (refuses unless preflight passes) (next free version) -> `deepdive_workbook.py --stock-dir "$W" --ticker <T>` -> `lake_adapter.py <T> --publish` | 0 |
+| S7 | Fill use/how/why in the ledger, `source_ledger.py <T> <Q> --check` must say OK -> `deepdive.py check` until CLEAN -> `deepdive.py render` (refuses unless preflight passes) (next free version; factory: tearsheet panels in §1 segments,
+§2 inventory/DIO, §7 annual + dividend, and `<T>_tearsheet_Q4-<last FY>-vN.html` beside the report) -> `deepdive_workbook.py --stock-dir "$W" --ticker <T>` -> `lake_adapter.py <T> --publish` | 0 |
 | S8 | Gates: `references/gates.md` (critic + omission every run; redteam only when asked). One fix round | low-medium |
-| S9 | Thesis: update `D:\data_lake\TH\<T>\references\thesis.md` (template `assets/thesis_TEMPLATE.md`): evidence, kill-criteria status, next-quarter expectation written **before** results, one change-log line. Show the owner the diff; owner approves | low |
+| S9 | Thesis: update `D:\data_lake\TH\<T>\references\thesis.md` (template: factory `assets/thesis_TEMPLATE_factory.md`, hospital `assets/thesis_TEMPLATE.md`): evidence, kill-criteria status, next-quarter expectation written **before** results, one change-log line. Show the owner the diff; owner approves | low |
 
 ## Two report modes (entry point `js_report.py`)
 | Mode | When | Command |
@@ -68,8 +75,18 @@ Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `pyth
 
 Mode 2 flow (low tokens; `deepdive.py` is not used):
 **Factory stocks** (financials from `extract_fs_lake.py`): `quarterly.py data|check|render` dispatches to `quarterly_factory.py`
-(segments, GP bridge, inventory / cash cycle, CIPA leading section; narrative keys `segment_notes`, `leading_notes`; run
-`leading_cipa.py <T>` before `data`). The hospital steps below (snapshot pack, SSO, mix) do not apply to them.
+(segments, GP bridge, inventory / cash cycle, CIPA leading section; narrative keys `segment_notes`, `leading_notes`).
+The hospital steps below (snapshot pack, SSO, mix) do not apply to them. Factory specifics (owner 27 Nov 2569):
+- `data` first runs the bot `mydata_bot\scripts\cipa.py --fetch --apply` (newest "GRAPH" dw-YYYYMM + month table from
+  www.cipa.jp/e/stats/dc.html when the lake lacks that month). New month -> INTEGRITY `CIPA_UPDATED`: run
+  `leading_cipa.py <T>` and `data` again before writing. Fetch error -> `CIPA_FETCH` warn (report still renders);
+  newest chart older than today - 2 months -> `CIPA_STALE`.
+- `render` builds the tearsheet once: §3 gets "สรุปผลประกอบการล่าสุด", §4 REVENUE BY SEGMENT + GP% BY SEGMENT (the
+  §4b fiscal-year table stays), §5 INVENTORY vs ลูกหนี้การค้า / DIO, §7 page 1 of the newest `*_CIPA_dsc-chart.pdf`
+  (Tier 3, embedded PNG); `<T>_tearsheet_<Q>-vN.html` is written beside the report and `publish` copies both.
+- Factory report sections: 1 sources + data flags, 2 verdict + kill criteria (thesis_kpi), 3 P&L, 4 segments + GP bridge
+  + 4b fiscal-year mix, 5 cash / inventory / working capital / CFO-capex, 6 Oppday (Tier 2), 7 CIPA (Tier 3) + watchlist,
+  8 after-quarter cross-check.
 Kill criteria "Now" (memory.md L22): `thesis_kpi.py <T> <Q>` reads the rules from `reports\<T>\<T>_kill_criteria.json`
 (data, owner approves; `approved: false` = draft, flagged KPI_DRAFT) and computes every quarter a rule needs from
 financials.json, src per quarter, missing = n/a. `data` puts it in the pack (`thesis_kpi`) and §2; `check` fails when a
@@ -91,9 +108,10 @@ Never count "N quarters in a row" by hand - copy the script's Now into thesis.md
 5. S9 thesis update stays the owner's call.
 6. Leading indicator (factory, camera-parts stocks; owner 26 Nov 2569): `leading_cipa.py <T> [--scenario -20 -10 0]` ->
    `reports\<T>\<T>_leading_<Q>.md` (Tier 3): backtest CIPA vs the segment by fiscal quarter, nowcast of the open quarter,
-   hypotheses for the next 1-2 quarters. Run after each quarter's results AND when a new CIPA month lands; the owner
+   hypotheses for the next 1-2 quarters. Run after each quarter's results AND when a new CIPA month lands (`data` flags
+   `CIPA_UPDATED`); the owner
    copies the chosen hypothesis into thesis.md section 4 before results and scores it after. Never a table figure.
-Report sections: 1 sources + data-quality flags, 2 verdict + kill criteria, 3 P&L YoY/QoQ/YTD (+ seasonality note),
+Report sections (hospital): 1 sources + data-quality flags, 2 verdict + kill criteria, 3 P&L YoY/QoQ/YTD (+ seasonality note),
 4 mix + margin ladder, 5 operating leverage / cash / receivables / accrued SSO / capex commitments, 6 Oppday (Tier 2),
 7 watchlist, 8 after-quarter cross-check (CV Tier 2; broker / ThaiVI / guru Tier 3; no target prices). Tests: `python -X utf8 -m pytest -q tests/` from `scripts\`.
 
@@ -130,7 +148,8 @@ before `valuation.approved` (L20/L24); no K. Pop phase names outside `guru_view`
 - New: `scripts/lake_adapter.py`, `intake_extras.py` (copy CV / guru files into the lake with standard names),
   `guru_digest.py`, `build_facts.py`, `merge_lanes.py`; Mode 2: `js_report.py`, `quarter_sources.py`, `quarterly.py`,
   `render_quarterly.py`, `notes_q.py`, `external_sources.py`, `tests/`, `references/quarterly_narrative_schema.md`;
-  `references/question_bank_hospital.md`, `gates.md`;
+  `references/question_bank_hospital.md`, `gates.md`; factory: `tearsheet.py` (charts + one-pager), `quarterly_factory.py`,
+  `render_deepdive_factory.py`, `deepdive_factory.py`, `leading_cipa.py`, `segment_history.py` (table), `thesis_kpi.py`;
   `assets/thesis_TEMPLATE.md`; `js_config.json`.
 - Changed: `scripts/snapshot.py` `check_stock_dir` also accepts `work_root`.
 - Unchanged from the legacy skill: all other scripts, references, assets.
