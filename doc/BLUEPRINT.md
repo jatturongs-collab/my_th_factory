@@ -80,7 +80,8 @@
 ## 6. งานค้างเฉพาะหุ้น
 
 - **TMW S3 (NotebookLM):** เจ้าของเตรียมชุดคำถาม 10 ข้อจาก ThaiVI (ohm150: ส่วนแบ่งโครงกล้องแมกนีเซียม 80%, capex & BOI, GPM พลาสติก, รายงาน IFA ต่อสัญญา Technical Fee 5 ปี, S-curve แมกนีเซียมยานยนต์ 2026) ที่ `reports\TMW\TMW_nlm_questions.md` (เจ้าของสั่ง 26 พ.ย. 2569: ย้ายจาก `C:\ai\data\fetch_thaivi\TMW\PROMPT_claude_to_nlm_TMW.md` → `work\TMW\fetch_thaivi\` → `reports\TMW\`; เพิ่มข้อ 11–15 เรื่องกล้อง/ลูกค้า/U-rate/ต้นทุนแมกนีเซียม + ตาราง key metrics จาก guru ohm150)
-  - S3: `nlm_questions.py TMW` → `reports\TMW\questions_vN.json` → `nlm_ask.py TMW <json>` (ทำแล้ว: `questions_v1.json` 15 ข้อ ยังไม่ได้ถาม)
+  - S3: `nlm_questions.py TMW` → `reports\TMW\questions_vN.json` → `nlm_ask.py TMW <json>` (ถามครบ Q1–22 แล้ว: v1 Q1–15 ThaiVI, v2 + Q16–22 จาก AGM 2558–2569, 27 พ.ย. 2569; สรุปที่ grep แล้วใน `reports\TMW\nlm_brief.md`)
+  - S4 เสร็จ 27 พ.ย. 2569: `D:\data_lake\TH\TMW\references\guru\ohm150\DIGEST.md` (stamp 7938a168ec54) → S0 รันซ้ำ, preflight 11/11 PASS
   - ชุดคำถามเป็นแผนงานของเจ้าของ ไม่ใช่เอกสารต้นฉบับ จึงอยู่ใน `reports\` ไม่ใช่ lake; ประเด็นเป็น Tier 3 (ThaiVI) = คำถามและเบาะแสเท่านั้น ตัวเลขที่ได้ต้องยืนยันด้วย Tier 1/2
 - **TMW:** ไม่มี Oppday / transcript ใน lake — ข้อมูลกำลังผลิต (D4) มีเท่าที่ One-Report และ MD&A เปิดเผย
 - **TOG, TRT:** transcript Oppday อยู่ใน seed ยังไม่เข้า lake; **HTECH:** FS รายไตรมาสอยู่ใน seed; **TRT:** ยังไม่มีโฟลเดอร์ใน lake
