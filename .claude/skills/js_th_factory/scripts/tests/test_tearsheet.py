@@ -1,0 +1,60 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import tearsheet as TS  # noqa: E402
+
+FIN = TS.WORK / "TMW" / "report" / "TMW_financials.json"
+
+
+class Basics(unittest.TestCase):
+    def test_refuses_hospital_extractor(self):
+        with self.assertRaises(TS.Stop):
+            TS.build("XXX", "Q2-2569", fin={"extractor": "extract_financials.py", "facts": {}, "quarters": ["2026Q2"]}, assumptions={})
+
+    def test_quarters_back_crosses_year(self):
+        self.assertEqual(TS.quarters_back(2026, 2, 4), ["2025Q3", "2025Q4", "2026Q1", "2026Q2"])
+
+    def test_placer_no_overlap(self):
+        p = TS.Placer((0, 0, 100, 100))
+        a = p.try_place(50, [50], 20, 8)
+        b = p.try_place(50, [50, 70], 20, 8)
+        self.assertEqual((a, b), (50, 70))
+
+
+class EbitAndShare(unittest.TestCase):
+    def setUp(self):
+        f = {"pbt": 100.0, "fin_cost": -5.0, "rev_sales": 1000.0, "cogs": 800.0, "selling": 30.0, "admin": 50.0,
+             "seg1_gp": 150.0, "seg2_gp": 50.0, "seg3_gp": 0.0}
+        self.D = TS.Data({"facts": {"C|%s|2026Q2" % k: {"v": v, "src": "t"} for k, v in f.items()}}, "TMW")
+
+    def test_ebit_adds_back_interest(self):
+        self.assertAlmostEqual(self.D.line("ebit", "2026Q2")[0], 105.0)
+        self.assertAlmostEqual(self.D.line("ebit_m", "2026Q2")[0], 0.105)
+        self.assertAlmostEqual(self.D.line("core_op", "2026Q2")[0], 120.0)   # 200 GP - 80 SG&A
+
+    def test_gp_share_sums_to_one(self):
+        sh = TS.gp_share(self.D, ["seg1", "seg2", "seg3"], ["2026Q2", "2026Q1"])
+        self.assertEqual([sh[k][0] for k in ("seg1", "seg2", "seg3")], [0.75, 0.25, 0.0])
+        self.assertIsNone(sh["seg1"][1])                                     # missing period -> N/A, not 0
+
+    def test_rolling_avg_needs_four(self):
+        self.assertEqual(TS.rolling_avg([4, 4, 4, None, 4, 4, 4, 8]), [None, None, None, None, None, None, None, 5.0])
+
+
+@unittest.skipUnless(FIN.is_file(), "TMW financials.json not present")
+class TMW(unittest.TestCase):
+    def test_render_q2_2569(self):
+        page, gaps, meta = TS.build("TMW", "Q2-2569")
+        fin = json.loads(FIN.read_text(encoding="utf-8"))
+        self.assertIn("Q2/2569 (ก.ค.–ก.ย.69)", page)                     # month range (L17)
+        self.assertIn("{:,.1f}".format(fin["facts"]["C|rev_sales|2026Q2"]["v"]), page)
+        self.assertEqual(meta["fy_prev"], "FY2025")                       # fiscal, not calendar
+        self.assertIn("Backlog (Oppday, Tier 2)", gaps)
+        self.assertNotIn("มูลค่าเหมาะสม", page.replace("ไม่มีมูลค่าเหมาะสม", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()
