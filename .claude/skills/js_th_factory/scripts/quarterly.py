@@ -587,7 +587,7 @@ def cmd_data(a):
     T = a.ticker.upper()
     if is_factory(T, a.stock_dir):
         import quarterly_factory as QF
-        pk = QF.build(T, a.quarter, a.stock_dir)
+        pk = QF.build(T, a.quarter, a.stock_dir, fetch=True)      # asks the bot for a newer CIPA month first
         print(pk["banner_md"])
         if pk["status"] == "STOP" and "headline" not in pk:
             print("STATUS: STOP (no data pack written)")

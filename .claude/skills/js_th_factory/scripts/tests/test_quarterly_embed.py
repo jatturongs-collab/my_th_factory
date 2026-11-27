@@ -50,3 +50,18 @@ def test_embed_css_is_scoped():
     rules = [r for r in css.split("\n") if r.strip()]
     assert all(r.startswith(".ts") for r in rules)
     assert "@page" not in css and ".page{" not in css and "body{" not in css
+
+
+def test_cipa_fetch_reads_bot_output(tmp_path):
+    bot = tmp_path / "cipa.py"
+    bot.write_text('print("fetched https://x/dw-202610_e.pdf -> dw-202610_e.pdf")\nprint("done: 3")\n', encoding="utf-8")
+    r = QF.cipa_fetch(bot)
+    assert r["status"] == "ok" and r["new"] == ["dw-202610_e.pdf"]
+
+
+def test_cipa_fetch_error_is_reported_not_raised(tmp_path):
+    bot = tmp_path / "cipa.py"
+    bot.write_text('import sys\nprint("PermissionError: cipa_monthly.csv")\nsys.exit(1)\n', encoding="utf-8")
+    r = QF.cipa_fetch(bot)
+    assert r["status"] == "error" and "PermissionError" in r["text"] and r["new"] == []
+    assert QF.cipa_fetch(tmp_path / "missing.py")["status"] == "error"

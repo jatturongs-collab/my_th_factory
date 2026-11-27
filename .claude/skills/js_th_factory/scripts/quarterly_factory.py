@@ -222,7 +222,7 @@ def leading(ticker, lab):
     return d
 
 
-def build(ticker, quarter, sdir=None):
+def build(ticker, quarter, sdir=None, fetch=False):
     import quarterly as Q
     qt = QS.parse_quarter(quarter)
     sdir = Path(sdir) if sdir else WORK / ticker
@@ -252,6 +252,14 @@ def build(ticker, quarter, sdir=None):
     integ = integrity(fin, P, qt)
     for f_ in src.get("flags") or []:
         flag(integ, "OPPDAY", "warn", f_)
+    if fetch:                                        # every data run asks the bot for a newer CIPA month (owner 27 Nov 2569)
+        res = cipa_fetch()
+        pk["cipa_fetch"] = res
+        if res["status"] == "error":
+            flag(integ, "CIPA_FETCH", "warn", "ดึง CIPA ไม่สำเร็จ: %s" % res["text"])
+        elif res["new"]:
+            flag(integ, "CIPA_UPDATED", "warn", "bot ดึง CIPA เดือนใหม่แล้ว (%s) — รัน leading_cipa.py %s ใหม่ก่อน render "
+                                                 "เพื่อให้ §7 ใช้ข้อมูลล่าสุด" % (", ".join(res["new"]), ticker))
     pk["leading"] = leading(ticker, qt["period"])
     pk["cipa_chart"] = cipa_chart()
     if pk["cipa_chart"] is None:
@@ -502,6 +510,24 @@ def cipa_chart(folder=CIPA_DIR, today=None):
                  "และ leading_cipa.py ก่อนออกรายงาน" % (fiscal.TH_ABBR[m - 1], y + fiscal.BE, fiscal.TH_ABBR[lim_m], lim_y + fiscal.BE))
     return {"file": f.name, "path": str(f), "month": "%04d-%02d" % (y, m),
             "month_th": "%s %d" % (fiscal.TH_ABBR[m - 1], y + fiscal.BE), "stale": stale}
+
+
+BOT_CIPA = Path(__import__("leading_cipa").CFG["mydata_dir"]) / "scripts" / "cipa.py"     # the bot (config.json mydata_dir)
+
+
+def cipa_fetch(script=BOT_CIPA, timeout=300):
+    """run the bot: `cipa.py --fetch --apply` (newest GRAPH + month table from www.cipa.jp/e/stats/dc.html when the lake
+    lacks that month; rename, .txt twin, cipa_monthly.csv). -> {"status": ok|error, "new": [cipa file names], "text"}"""
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, "-X", "utf8", str(script), "--fetch", "--apply"], cwd=str(Path(script).parent),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except Exception as e:
+        return {"status": "error", "new": [], "text": str(e)}
+    out = (r.stdout or "") + (r.stderr or "")
+    if r.returncode != 0:
+        return {"status": "error", "new": [], "text": out.strip().splitlines()[-1] if out.strip() else "exit %d" % r.returncode}
+    return {"status": "ok", "new": re.findall(r"^fetched \S+ -> (\S+)$", out, re.M), "text": out.strip()[-300:]}
 
 
 def cipa_png(path, zoom=1.6):
