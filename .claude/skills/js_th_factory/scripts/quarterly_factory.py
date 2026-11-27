@@ -8,7 +8,7 @@ financials come from extract_fs_lake.py).
 Every number comes from work\<T>\report\<T>_financials.json (extract_fs_lake + fs_notes_factory + mda_fx, Tier 1),
 the leading-indicator json (leading_cipa.py, Tier 3), thesis.md and external_sources.scan. Periods are the company's
 fiscal quarters (fiscal.py) and are shown with month ranges (memory.md L17). Nothing is estimated here.
-  §1 sources + data-quality flags   §2 verdict + kill criteria (thesis.md)   §3 P&L YoY / QoQ / YTD
+  §1 sources + data-quality flags   §2 verdict + kill criteria (thesis.md; Now by thesis_kpi.py)   §3 P&L YoY / QoQ / YTD
   §4 segments + margin ladder + GP bridge   §5 cash, inventory, working capital, capex   §6 Oppday (Tier 2)
   §7 leading indicator (CIPA, Tier 3) + watchlist   §8 external items after the quarter end (memory.md L12)
 Narrative keys = references/quarterly_narrative_schema.md, plus `segment_notes` (§4) and `leading_notes` (§7);
@@ -23,6 +23,7 @@ sys.path.insert(0, str(HERE))
 import fiscal  # noqa: E402
 import quarter_sources as QS  # noqa: E402
 import external_sources as XS  # noqa: E402
+import thesis_kpi as TK  # noqa: E402
 
 JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
 WORK, REPORTS = Path(JS["work_root"]), Path(JS["reports_root"])
@@ -255,6 +256,15 @@ def build(ticker, quarter, sdir=None):
     if pk["leading"] is None:
         flag(integ, "LEADING_MISSING", "warn", "ไม่มีผลตัวชี้นำ (leading_cipa.py %s) ของ %s" % (ticker, qt["period"]))
     pk["thesis"] = Q.thesis_section(ticker, Path(src["lake"]), integ)
+    # kill criteria computed by script over every quarter the rule needs (memory.md L22); None = no criterion file
+    pk["thesis_kpi"] = TK.evaluate(ticker, fin, qt["period"])
+    if pk["thesis_kpi"] is None:
+        flag(integ, "KPI_CRITERIA_MISSING", "warn", "ไม่มี %s — §2 ไม่มีค่า Now ที่สคริปต์คำนวณ" % TK.criteria_path(ticker).name)
+    else:
+        if pk["thesis_kpi"].get("note"):
+            flag(integ, "KPI_DRAFT", "warn", pk["thesis_kpi"]["note"])
+        for m in TK.id_mismatch(pk["thesis_kpi"], pk["thesis"]):
+            flag(integ, "KPI_IDS", "warn", m)
     pk["external"] = XS.scan(src["lake"], qt["ce"], qt["q"])
     pk["integrity"] = integ
     # ratios kept under keys the generic number check does not know -> listed once as percentages (check traces them)
@@ -299,6 +309,8 @@ def digest(pk):
     L.append("balance cur: net cash %s, inventory %s (WIP %s FG %s RM %s), CCC %s days, CFO ytd %s capex ytd %s" % (
         n2(b["bs"]["cur"]["net_cash"]), n2(b["bs"]["cur"]["inventory"]), n2(b["bs"]["cur"]["inv_wip"]), n2(b["bs"]["cur"]["inv_fg"]),
         n2(b["bs"]["cur"]["inv_rm"]), n2(b["bs"]["cur"].get("ccc"), 0), n2(b["cf"]["ytd"]["cfo"]), n2(b["cf"]["ytd"]["capex"])))
+    for c in (pk.get("thesis_kpi") or {}).get("criteria") or []:
+        L.append("KPI %s [%s] %s" % (c["id"], c["status"], c["now"][:160]))
     for x in pk["integrity"]:
         L.append("INTEGRITY [%s] %s: %s" % (x["level"], x["code"], x["text"][:160]))
     L.append("external items: %s" % ", ".join(x["id"] for x in pk["external"]["items"]) or "none")
@@ -340,12 +352,20 @@ def build_md(pk, nar):
     L += ["## 2. สรุปและ kill criteria", ""] + ["> " + _it(x) for x in _items(nar.get("verdict"))] + [""]
     th = pk.get("thesis") or {}
     judged = {k["id"]: k for k in nar.get("thesis_check") or [] if isinstance(k, dict)}
+    kpi = {c["id"]: c for c in (pk.get("thesis_kpi") or {}).get("criteria") or []}
     if th.get("kill_criteria"):
-        L += ["| # | เกณฑ์ (thesis.md) | ไตรมาสนี้ | สถานะ |", "|---|---|---|---|"]
+        L += ["| # | เกณฑ์ (thesis.md) | ไตรมาสนี้ | สถานะ | สคริปต์ (thesis_kpi) |", "|---|---|---|---|---|"]
         for k in th["kill_criteria"]:
             j = judged.get(k["id"], {})
-            L.append("| %s | %s — %s | %s | %s |" % (k["id"], k["what"], k["criterion"], _it({"text": j.get("actual", "–"), "src": j.get("src")}).replace("|", "/"), j.get("status", "–")))
+            c = kpi.get(k["id"])
+            sk = "–" if c is None else ("%s — %s" % (c["status"], c["now"]) if c["status"] != "manual" else "manual (ไม่มีตัวเลข)")
+            L.append("| %s | %s — %s | %s | %s | %s |" % (k["id"], k["what"], k["criterion"], _it({"text": j.get("actual", "–"), "src": j.get("src")}).replace("|", "/"),
+                                                     j.get("status", "–"), sk.replace("|", "/")))
         L.append("")
+        tk = pk.get("thesis_kpi")
+        if tk:
+            L += ["*สคริปต์: `thesis_kpi.py` จาก `%s` (Tier 1 financials.json; ที่มารายไตรมาสอยู่ใน data pack `thesis_kpi`)%s*" % (
+                Path(tk["file"]).name, " — **%s**" % tk["note"] if tk.get("note") else ""), ""]
     ex = nar.get("expectation_check")
     if ex:
         L += ["**ความคาดหวังที่เขียนไว้ก่อนงบ:** %s — %s (%s)" % (ex.get("quarter", ""), ex.get("text", ""), ex.get("held", "")), ""]
@@ -455,10 +475,11 @@ def finish(md, html, pk):
 
 
 def check_extra(pk, nar):
-    """factory keys the generic check does not visit: segment_notes, leading_notes (numbers traced the same way)"""
+    """factory keys the generic check does not visit: segment_notes, leading_notes (numbers traced the same way);
+    thesis_check statuses weaker than the thesis_kpi result (memory.md L22)"""
     import render_quarterly as R
     amounts, pcts = R.pack_numbers(pk)
-    P = []
+    P = TK.contradictions(pk.get("thesis_kpi"), nar.get("thesis_check"))    # memory.md L22
     for key in ("segment_notes", "leading_notes"):
         for i, it in enumerate(_items(nar.get(key))):
             if isinstance(it, dict) and (it.get("src") or it.get("external")):

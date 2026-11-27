@@ -62,6 +62,19 @@ class TmwPack(unittest.TestCase):
         self.assertFalse(slides["slides"]["found"])
         self.assertNotIn("occupancy", self.pk["banner_md"])             # factory metrics, not hospital ones
 
+    def test_thesis_kpi_in_pack_and_report(self):
+        kpi = {c["id"]: c for c in self.pk["thesis_kpi"]["criteria"]}
+        self.assertEqual(kpi["K5"]["status"], "Breached")                 # memory.md L22: both Q1 and Q2/2569
+        md = QF.build_md(self.pk, QF.auto_narrative(self.pk))
+        self.assertIn("สคริปต์ (thesis_kpi)", md)
+        self.assertIn("Breached — Q1/2569 (เม.ย.–มิ.ย.69) +37.9%", md)
+
+    def test_check_flags_narrative_that_contradicts_script(self):
+        nar = {"thesis_check": [{"id": "K5", "status": "OK", "actual": "x", "src": "y"}]}
+        self.assertTrue(any("K5" in p and "thesis_kpi" in p for p in QF.check_extra(self.pk, nar)))
+        nar["thesis_check"][0]["status"] = "Breached"
+        self.assertFalse(any("thesis_kpi" in p for p in QF.check_extra(self.pk, nar)))
+
     def test_auto_narrative_renders(self):
         md = QF.build_md(self.pk, QF.auto_narrative(self.pk))
         for sec in ("## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "## 7.", "## 8."):

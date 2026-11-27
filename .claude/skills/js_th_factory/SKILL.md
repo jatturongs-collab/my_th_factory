@@ -60,6 +60,11 @@ Mode 2 flow (low tokens; `deepdive.py` is not used):
 **Factory stocks** (financials from `extract_fs_lake.py`): `quarterly.py data|check|render` dispatches to `quarterly_factory.py`
 (segments, GP bridge, inventory / cash cycle, CIPA leading section; narrative keys `segment_notes`, `leading_notes`; run
 `leading_cipa.py <T>` before `data`). The hospital steps below (snapshot pack, SSO, mix) do not apply to them.
+Kill criteria "Now" (memory.md L22): `thesis_kpi.py <T> <Q>` reads the rules from `reports\<T>\<T>_kill_criteria.json`
+(data, owner approves; `approved: false` = draft, flagged KPI_DRAFT) and computes every quarter a rule needs from
+financials.json, src per quarter, missing = n/a. `data` puts it in the pack (`thesis_kpi`) and §2; `check` fails when a
+`thesis_check` status is weaker than the script's (e.g. OK while Breached) or n/a while the script has a number.
+Never count "N quarters in a row" by hand - copy the script's Now into thesis.md section 3.
 1. S0 `lake_adapter.py <T>`, then `js_report.py ... status` - banner from `quarter_sources.py`: FS (statements + notes)
    and MD&A missing = STOP (ask the owner); Oppday slides / transcript missing = `[FLAG: Missing Oppday ...]` with the
    metrics that will be absent. MD&A rule = lake_adapter's: drop the English twin when a Thai file exists, then

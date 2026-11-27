@@ -36,6 +36,7 @@
 **Mode 1 (annual)** รันเมื่อเริ่มติดตามหุ้น หรือปีละครั้งหลัง One-Report ของปีบัญชีนั้นออก — วันเปิดรอบคำนวณจากเดือนปิดงบของหุ้น (TMW ปิด มี.ค., One-Report ออกปลาย มิ.ย.) ไม่ใช่ 1 พ.ค. ตายตัว (`fiscal.annual_open`: วันที่ 1 ของเดือนที่ 5 หลังปิดงบ → ธ.ค. = 1 พ.ค., TMW มี.ค. = 1 ส.ค.)
 **ตัวชี้นำ (หุ้นชิ้นส่วนกล้อง, เจ้าของสั่ง 26 พ.ย. 2569)** `leading_cipa.py <T>` → `reports\<T>\<T>_leading_<Q>.md`: CIPA (Tier 3, `etc\sectors\Digital-camera\cipa\cipa_monthly.csv`) รวมตามไตรมาสบัญชี, ทดสอบย้อนหลังกับรายได้ส่วนงาน, nowcast ไตรมาสที่ยังไม่มีงบ, สมมติฐาน 1–2 ไตรมาสข้างหน้า → thesis.md ส่วนที่ 4 (เขียนก่อนงบ ให้คะแนนหลังงบ)
 **Mode 2 (quarterly)** ทุกไตรมาส: FS/MD&A ขาด = STOP; Oppday ขาด = FLAG; ไตรมาส 4 = FY − 9M (TMW ไม่มี MD&A Q4 แยก)
+**Kill criteria (L22)** `thesis_kpi.py <T> <Q>`: เกณฑ์เป็นข้อมูลใน `reports\<T>\<T>_kill_criteria.json` (เจ้าของอนุมัติ) → คำนวณ Now/สถานะครบทุกไตรมาสที่เกณฑ์ใช้จาก financials.json (src รายไตรมาส, ขาด = n/a) → data pack §2 + `check` จับ narrative ที่ขัดกับสคริปต์
 
 ## 3. ความรู้อยู่ที่ไหน (1 เรื่อง = 1 บ้าน)
 

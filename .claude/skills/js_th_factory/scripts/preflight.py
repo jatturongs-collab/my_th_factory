@@ -324,6 +324,7 @@ def known_patterns(t):
         (r"nlm_qa\.md", "nlm_ask.py"), (r"nlm_brief\.md", "S3 condensed brief"), (r"questions_v\d+\.json", "S3 question list"),
         (r"%s_nlm_questions\.md" % T, "owner's S3 question set (nlm_questions.py -> questions_vN.json)"),
         (r"%s_leading_Q[1-4]-25\d\d\.md" % T, "leading_cipa.py (CIPA leading indicator, Tier 3)"),
+        (r"%s_kill_criteria\.json" % T, "owner-approved kill criteria (thesis_kpi.py, memory.md L22)"),
         (r"digest\.txt", "S2 digest copy"), (r"_writer_brief\.md", "S6 writer prompt"), (r"gate-[a-z]+(-v\d+)?\.md", "S8 gates"),
         (r"waivers\.md", "owner"),
         # owner-requested ad hoc workbook (owner confirmed 18 Nov 2569): RJH v3 built by Claude session 42fd43f6 on
