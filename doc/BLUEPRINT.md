@@ -1,7 +1,7 @@
 # Blueprint — my_th_factory (วิเคราะห์หุ้นโรงงานไทย)
 
 ภาพรวมว่าระบบต่อกันอย่างไร ความรู้อยู่ที่ไหน และบทเรียนเดินทางอย่างไร
-กฎที่ต้องทำตามอยู่ที่ `AGENTS.md`; เอกสารนี้อธิบาย ไม่ได้ออกกฎใหม่ อัปเดต 26 พ.ย. 2569
+กฎที่ต้องทำตามอยู่ที่ `AGENTS.md`; เอกสารนี้อธิบาย ไม่ได้ออกกฎใหม่ อัปเดต 27 พ.ย. 2569
 ต้นแบบ: `D:\.AI\my_project\my_th_hospital\doc\BLUEPRINT.md` (fork 26 พ.ย. 2569)
 
 ---
@@ -28,7 +28,7 @@
 | S3 | NotebookLM Q&A (`nlm_ask.py`, `question_bank_factory.md`) → `nlm_qa.md` / `nlm_brief.md` | ตัวเลขที่ใช้ต้อง ✓ ใน lake |
 | S4 | guru DIGEST (cache) | — |
 | S5 | `build_facts.py` → FACTS.md | — |
-| S6 | writers A/B/C + P → `merge_lanes.py` | ห้ามเปิดไฟล์ lake เอง |
+| S6 | writers A/B/C + P → `merge_lanes.py` (โรงงาน: lanes ตาม priority 1–5, `factory_narrative_schema.md`) | ห้ามเปิดไฟล์ lake เอง |
 | S7 | ledger `--check` → `deepdive.py check` → render → workbook → publish | ledger OK; check CLEAN; preflight บังคับในสคริปต์ |
 | S8 | gates: critic + omission | แก้ 1 รอบ |
 | S9 | `thesis.md` | เจ้าของอนุมัติทุกการเปลี่ยน |
@@ -48,7 +48,7 @@
 | สมมติฐาน + kill criteria ต่อหุ้น | `D:\data_lake\TH\<T>\references\thesis.md` | ไม่ |
 | สมมติฐานตัวเลข (ราคา, FY1, revenue mix, nature_map, fixed/variable cost) ที่เจ้าของอนุมัติ | `reports\<T>\<T>_assumptions.json` | ไม่ (S0 คัดลอกเข้า work) |
 | วิธีทำงานของ skill | `.claude\skills\js_th_factory\SKILL.md` | เมื่อเรียก skill |
-| ความรู้อุตสาหกรรม (มิติรายได้ D1–D6) | `js_th_factory\references\factory_taxonomy.md` (phase 4) | ไม่ |
+| ความรู้อุตสาหกรรม (มิติรายได้ F1–F6, ต้นทุน C1–C4) | `js_th_factory\references\factory_taxonomy.md` | ไม่ |
 | ความรู้เชิงระบบ / เอกสารศึกษา | `doc\` (ไฟล์นี้, `AI_LIMITS.md`) | ไม่ |
 | หน่วยความจำส่วนตัวของ Claude | `C:\Users\jattu\.claude\projects\...\memory\` | **ห้ามเก็บบทเรียน** (hook บล็อก) |
 
@@ -73,7 +73,7 @@
 | 2 ส่วนกลาง | `fiscal.py` + tests; ต่อเข้า source_ledger / external_sources / quarter_sources / js_report / notes_q / preflight (+FISCAL); กติกาไทยก่อนอังกฤษสำหรับ FS | เสร็จ 26 พ.ย. 2569 (123 tests ผ่าน; ยังไม่ commit) — quarter_sources/preflight เทียบงวดด้วยป้าย PERIOD (เรียงถูกภายในหุ้นเดียว); STALE ต้องตรวจคีย์งวดของ extractor ใน phase 3 |
 | 3 S1 model | 3a `extract_fs_lake.py` (lake FS .txt ทีละงวด, คีย์ตามป้ายบริษัท, tie-out ทุกงวด) · 3b `fs_notes_factory.py` (สินค้าคงเหลือ RM/WIP/FG/NRV, ค่าใช้จ่ายตามลักษณะ, ส่วนงาน, BOI, core profit = NP − FX หลังภาษี: FX จาก MD&A เมื่อระบุยอด (`mda_fx.py`) ไม่มีใช้ FX ยังไม่เกิดขึ้นจากงบกระแสเงินสด) · 3c build_finance_sheet โหมดโรงงาน (งบเดี่ยว, หัวคอลัมน์ FY2568 (เม.ย.68–มี.ค.69)) | เสร็จ 26 พ.ย. 2569 (3a+3b+3c, ยังไม่ commit): TMW v1 workbook 8 ชีต `check_workbook` CLEAN; ประเมินมูลค่ารอเจ้าของอนุมัติ `TMW_assumptions.json` (L20) |
 | 4a S2 data | `deepdive.py data` → `deepdive_factory.py` เมื่อ financials มาจาก extract_fs_lake (ไม่เรียก extractor ของ รพ.): งวด + ช่วงเดือน, ส่วนงาน/ในประเทศ-ส่งออก/สินค้าคงเหลือ/ค่าใช้จ่ายตามลักษณะ, ค่าทวีคูณปัจจุบันเท่านั้น (L20), phase/คะแนน = รอเจ้าของ; peers/sector = เฉพาะที่เจ้าของใส่ใน assumptions `peers` / `sectors`; preflight ข้อ 4 VALUATION + 8 ORIGIN โหมดโรงงาน | เสร็จ 27 พ.ย. 2569 (ยังไม่ commit): TMW preflight 11/11 PASS; 195 tests; RJH digest + data json เหมือนเดิมทุกไบต์; `render` / `check` โรงงาน = หยุด (phase 4) |
-| 4 Mode 1 | factory_taxonomy, question_bank_factory, KPI โรงงาน, narrative, gates, thesis | พร้อมเริ่ม: เจ้าของตัดสิน 27 พ.ย. 2569 — ลำดับความสำคัญ 1–5 + ไม่ใช้เกณฑ์ phase ของ K. Pop (ใช้ guru ohm150) + ไม่มี peer (ใช้ leading indicator CIPA) → `references/factory_playbook.md`; digest S2 เรียงตามลำดับนี้แล้ว |
+| 4 Mode 1 | factory_taxonomy, question_bank_factory, KPI โรงงาน, narrative, gates, thesis | เสร็จ 27 พ.ย. 2569 (เจ้าของอนุมัติแผน `doc/specs/2026-11-27-phase4-factory-deepdive-design.md`): `deepdive.py check/render` → `render_deepdive_factory.py` (§0 สรุป, §1–5 = ลำดับความสำคัญ 1–5 + CIPA, §6 guru, §7 งบ, §8 ค่าทวีคูณปัจจุบันเท่านั้น, §9 ตรวจสอบ); check: ตัวเลขต้องอยู่ใน pack/FACTS หรือมี src, ช่วงเดือน (L17), tier, ไม่มีมูลค่าเหมาะสมก่อน approved (L20/L24), ไม่มีชื่อ phase ของ K. Pop, ไม่มี peers_notes; `factory_narrative_schema.md`, `factory_taxonomy.md` (F1–F6, C1–C4), `question_bank_factory.md`, lanes โรงงานใน SKILL.md, ข้อโรงงานใน `gates.md`, `assets/thesis_TEMPLATE_factory.md`; 244 tests; RJH/VIH check + render md เหมือนเดิมทุกไบต์; **TMW_DeepDive_Report_2568-v1** check CLEAN, preflight 11/11 PASS, publish แล้ว — ยังไม่ได้ผ่าน S8 gates และ S9 thesis (เจ้าของสั่ง) |
 | 5 Mode 2 | quarterly Q2 FY2569 ของ TMW | Q2/2569 v1 ออกแล้ว 26 พ.ย. 2569 (`quarterly_factory.py` ผ่าน `quarterly.py` dispatch; preflight STALE/MISSING โหมดโรงงาน); ยังไม่ commit |
 | 6 Retro | เลื่อนชั้นบทเรียน; ตัดสิน fork vs ส่วนกลาง | รอ |
 

@@ -136,6 +136,12 @@
 - **How:** `deepdive_factory.CAP_RX` ใช้ `(ตัน|ชิ้น)\s*(ต่อ|/)\s*(ปี|เดือน|วัน)` + เทสต์ `test_guru_name_and_capacity`
 - **Case:** TMW 27 พ.ย. 2569 CAPACITY candidates ก่อนแก้
 
+### L26 — ตรวจอักขระควบคุมบนข้อความจริง ไม่ใช่บน `json.dumps`: dumps แปลง \x07 เป็น `\u0007` แล้ว regex ไม่เจอ | status: new
+- **Rule:** ด่าน CHARS ใน check ของ narrative ต้องไล่ string ทุกตัว (รวมชื่อ key และ src) แล้วค้น `[\x00-\x08\x0b\x0c\x0e-\x1f]` ตรง ๆ
+- **Why:** `json.dumps(..., ensure_ascii=False)` ยัง escape อักขระควบคุมเป็น `\u00xx` เสมอ — ด่าน L11 ที่ค้นบนผลของ dumps ไม่เคยจับอะไรได้
+- **How:** `render_deepdive_factory._all_strings` + เทสต์ `test_capacity_rows_leading_flags_ctrl` (27 พ.ย. 2569); `render_quarterly.check` ยังใช้แบบเดิม (เสนอแก้ตอน retro)
+- **Case:** เทสต์ใหม่ของ Mode 1 โรงงาน 27 พ.ย. 2569 ไม่ผ่านรอบแรกเพราะเหตุนี้
+
 ---
 
 ### Pending (เจ้าของยังไม่ตัดสิน — ยังไม่ใช่บทเรียน)

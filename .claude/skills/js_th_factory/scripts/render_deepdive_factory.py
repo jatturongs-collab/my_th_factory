@@ -35,7 +35,7 @@ RE_CE_KEY = re.compile(r"(?<![\w/])(FY20\d\d|20\d\dQ[1-4]|[369]M20\d\d)(?!\d)")
 RE_LINEREF = re.compile(r"\bL\d+(?:\s*[–-]\s*L?\d+)?")
 PCT = {"gpm", "sga_pct", "ebit_m", "npm", "ebitda_m", "roe", "roa", "roic", "payout_cash", "share", "gpm_chg", "gp_share",
        "rev_g", "gp_g", "pbt_g", "sga_g", "incr_gpm", "cagr", "cagr3", "gpm_trend_3y", "da_minus_rev_cagr3",
-       "corenp_minus_rev_cagr3", "ytd_gpm_chg", "div_yield"}
+       "corenp_minus_rev_cagr3", "ytd_gpm_chg", "div_yield", "change"}
 SKIP_PACK = ("sources", "roots", "analyst_notes", "papers", "sector", "generated", "stock_dir", "raw_candidates",
              "watch_candidates", "cap_candidates", "target_candidates")
 TEXT_SKIP = ("src", "second_src", "primary_src", "external", "who", "tier")
@@ -181,9 +181,9 @@ def check(p, nar, facts=None):
 
     # 1. numbers: plain text must be in the data pack or FACTS; otherwise the item carries src / external
     def visit(o, path):
+        if isinstance(o, dict) and (o.get("src") or o.get("external")):
+            return                                       # a sourced item or row (capacity.rows): the src is the check
         if isinstance(o, dict) and "text" in o:
-            if o.get("src") or o.get("external"):
-                return
             o = o["text"]
         if isinstance(o, str):
             for tok in bad_numbers(o, amounts, pcts):
