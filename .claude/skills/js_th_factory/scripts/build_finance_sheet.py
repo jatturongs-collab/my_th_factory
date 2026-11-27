@@ -149,7 +149,10 @@ class Facts:
                 tr, s = r(ent, "total_rev", per); rs, _ = r(ent, "rev_sales", per)
                 if tr is not None and rs is not None:
                     return tr - rs, f"รวมรายได้ − รายได้จากการขาย ({s})"
-                return r(ent, "other_income", per)
+                oi, s = r(ent, "other_income", per); ox, sx = r(ent, "other_exp", per)
+                if ox is not None:       # UTP FY-2565 fire loss sits inside operating profit (memory.md L28)
+                    return (oi or 0.0) - abs(ox), f"รายได้อื่น ({s}) − ค่าใช้จ่ายอื่น/ผลเสียหาย ({sx})"
+                return oi, s
             if key == "div_inc":
                 return (0.0, "no dividend income line") if r(ent, "rev_sales", per)[0] is not None else (None, None)
             if key == "equity_owners":

@@ -148,6 +148,12 @@
 - **How:** `tearsheet.build` ใช้ `last_full` (Q4 = ce) + DPS วางที่ปีสุดท้ายใน financials.json; เทสต์ `test_tearsheet.test_q4_dividend_window_ends_at_that_year` (27 พ.ย. 2569)
 - **Case:** TMW DeepDive 2568 v2 ฉบับแรก (ย้ายไป `work\TMW\report\_superseded\` ไม่ได้ publish)
 
+### L28 — หุ้นโรงงานตัวใหม่ = รูปแบบงบใหม่: extractor ต้องผ่าน tie-out 0 และ TMW ต้องไม่เปลี่ยนสักตัว | status: new
+- **Rule:** ก่อนใช้ `extract_fs_lake.py` กับหุ้นใหม่ ดู tie-out และ coverage ก่อน; แก้ชื่อบรรทัดแบบ anchored (`\s*$`) ไม่ใช่ prefix แล้วรัน TMW เทียบ financials.json เดิมต้อง "changed 0" + เทสต์ของหุ้นใหม่ (`tests/test_extract_<t>.py`)
+- **Why:** UTP: "รวมรายได้อื่น" ถูกอ่านเป็นรวมรายได้, ภาษีหลัก "(ค่าใช้จ่าย) รายได้ภาษีเงินได้" ไม่ตรง pattern จึงไปจับภาษีของ OCI, EPS/ต้นทุนจัดจำหน่าย/"จ่ายซื้อสินทรัพย์ถาวร" ไม่มีใน pattern, หมายเหตุสินค้าคงเหลือมี "รวม" (ก่อนหักค่าเผื่อ) แล้วจึง "สุทธิ", "วัตถุดิบระหว่างทาง" ถูกนับเป็นวัตถุดิบ, หัวข้อ "รายได้อื่น" ไม่มีตัวเลขแล้วยอดรวมไม่มีชื่อ, ผลเสียหายจากเพลิงไหม้อยู่ในกำไรจากการดำเนินงาน — tie-out ล้ม 30 จุด; แก้ EPS ครั้งแรกทำ EPS ของ TMW เพี้ยน 5 ปี (หัวข้อ + เลขหมายเหตุ) จับได้เพราะเทียบ TMW
+- **How:** แก้แล้ว 27 พ.ย. 2569 (`extract_fs_lake.py`, `fs_notes_factory.py`, `build_finance_sheet` factory `oth_inc` = รายได้อื่น − ผลเสียหาย); ด่าน tie-out "current +" ไม่รันเมื่อยอดย่อยไม่มีชื่อ แต่ flag `TIE SKIPPED`; หมายเหตุ "ค่าใช้จ่ายตามธรรมชาติ" (UTP FY-2567+) = ตามลักษณะ; preflight 1 STALE ไม่ขอ seg1_rev เมื่อหมายเหตุบอก "ส่วนงานเดียว" (`single_segment` ใน financials.json) และ 2 MISSING (โรงงาน) ขอเฉพาะบรรทัดที่หมายเหตุของบริษัทมีจริง; เสนอ retro: สคริปต์ `regress_tmw.py` เทียบ TMW อัตโนมัติ
+- **Case:** `D:\data_lake\TH\UTP\references\source_notes.md` แถว 27 พ.ย. 2569
+
 ---
 
 ### Pending (เจ้าของยังไม่ตัดสิน — ยังไม่ใช่บทเรียน)

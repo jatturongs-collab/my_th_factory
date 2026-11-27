@@ -153,6 +153,8 @@ def factory_stale(fin, need_fs):
     if not need_fs:
         return out
     for key, what in (("seg1_rev", "segment note"), ("inv_total", "inventory note")):
+        if key == "seg1_rev" and fin.get("single_segment"):
+            continue        # the note says one reportable segment (UTP) - no segment table to keep fresh (memory.md L28)
         ks = [k.split("|")[2] for k in facts if k.split("|")[1] == key and re.fullmatch(r"\d{4}Q[1-4]", k.split("|")[2])]
         hv = max(ks or ["-"])
         if hv < need_fs:
@@ -162,12 +164,25 @@ def factory_stale(fin, need_fs):
 
 MISSING_ROWS_FACTORY = [   # factory nature lines (fs_notes_factory.NATURE) the annual notes of TMW disclose
     ("expenses by nature", ["exp_rm", "exp_staff", "exp_da", "exp_utilities"],
-     r"ค่าใช้จ่ายตามลักษณะ|แยกตามลักษณะ|expenses by nature", "*_FS_FY-%d_notes*.txt"),
+     r"ค่าใช้จ่ายตามลักษณะ|แยกตามลักษณะ|ค่าใช้จ่ายตามธรรมชาติ|expenses by nature", "*_FS_FY-%d_notes*.txt"),
 ]
 MISSING_ROWS = [   # (label, fact keys, keyword regex, lake file glob per FY BE year)
     ("expenses by nature", ["exp_staff", "exp_doctor", "exp_medicine", "exp_da", "exp_referral"],
      r"ค่าใช้จ่ายตามลักษณะ|แยกตามลักษณะ|ค่าใช้จ่ายตามธรรมชาติ|expenses by nature", "*_FS_FY-%d_notes*.txt"),
 ]
+
+
+def nature_has(text, key_rx, section_rx):
+    """True when a table row inside the expenses-by-nature note matches key_rx"""
+    lines = text.split("\n")
+    for i, ln in enumerate(lines):
+        if not ln.startswith("|") and section_rx.search(ln) and re.match(r"^\s*\d{1,2}\s*\.", ln):
+            for nxt in lines[i + 1:i + 60]:
+                if not nxt.startswith("|") and re.match(r"^\s*\d{1,2}\s*\.\s*\S", nxt):
+                    break
+                if nxt.startswith("|") and re.search(key_rx, nxt.split("|")[1] if nxt.count("|") > 1 else ""):
+                    return True
+    return False
 
 
 def c2_missing(t, q, ctx):
@@ -184,7 +199,14 @@ def c2_missing(t, q, ctx):
                     hits.append("FY%d (%s)" % (y, f.name)); break
         if not hits:
             continue
+        texts = None
+        if is_factory(fin):          # factory: only a line the company's own nature note has (UTP has no utilities line, L28)
+            import fs_notes_factory as NF
+            rxk = dict(NF.NATURE)
+            texts = [f.read_text(encoding="utf-8", errors="ignore") for y in years for f in sorted(filings.glob(pat % (y + 543)))]
         for k in keys:
+            if texts is not None and k in rxk and not any(nature_has(t_, rxk[k], rx) for t_ in texts):
+                continue
             if not any("C|%s|FY%d" % (k, y) in facts for y in years):
                 out.append("%s: %s blank FY%d-FY%d but notes have the table: %s" % (label, k, years[0], years[-1], ", ".join(hits[:2])))
     return out

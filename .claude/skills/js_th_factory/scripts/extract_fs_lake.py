@@ -44,23 +44,27 @@ LABELS = {
     "IS": [
         ("rev_sales", [r"รายได้จากสัญญาที่ทำกับลูกค้า", r"รายได้จากการขาย", r"ขายสุทธิ", r"revenues? from contracts? with customers?",
                        r"sales?( revenues?)?$", r"revenues? from sales"]),
-        ("other_income", [r"รายได้อื่น", r"other income"]),
+        # exact label only: UTP puts 'รายได้อื่น' as an empty heading over sub-items (fire compensation, อื่นๆ) and an
+        # unlabelled subtotal - a prefix match glued the heading to the first sub-item (L28)
+        ("other_income", [r"รายได้อื่น\s*(-\s*สุทธิ)?\s*$", r"รวมรายได้อื่น\s*$", r"other income\s*(,?\s*net)?\s*$", r"total other income"]),
         ("fin_inc", [r"รายได้ทางการเงิน", r"ดอกเบี้ยรับ", r"finance income", r"interest income"]),
-        ("total_rev", [r"รวมรายได้", r"total revenues?"]),
+        ("total_rev", [r"รวมรายได้\s*$", r"total revenues?\s*$"]),
         ("cogs", [r"ต้นทุนขาย", r"ต้นทุนการขาย", r"cost of (sales|goods sold)"]),
-        ("selling", [r"ค่าใช้จ่ายในการขาย", r"selling (and distribution )?expenses?", r"distribution costs?"]),
+        ("selling", [r"ค่าใช้จ่ายในการขาย", r"(ต้นทุน|ค่าใช้จ่าย)ในการจัดจำหน่าย", r"selling (and distribution )?expenses?", r"distribution costs?"]),
         ("admin", [r"ค่าใช้จ่ายในการบริหาร", r"administrative expenses?"]),
         ("fx_gl", [r"(กำไร|ขาดทุน|\(กำไร\)|กำไร\s*\(ขาดทุน\)).*อัตราแลกเปลี่ยน", r"(gains?|loss(es)?).*exchange"]),
-        ("other_exp", [r"ค่าใช้จ่ายอื่น", r"other expenses?"]),
+        ("other_exp", [r"ค่าใช้จ่ายอื่น", r"other expenses?",
+                       r"ผลเสียหายจาก(ไฟไหม้|เพลิงไหม้)"]),       # UTP FY-2565 fire loss: inside operating profit (L28)
         ("total_exp", [r"รวมค่าใช้จ่าย", r"total expenses?"]),
         ("op_profit", [r"กำไร(ขาดทุน)?\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"(profit|income) from operat", r"operating profit"]),
         ("fin_cost", [r"ต้นทุนทางการเงิน", r"finance costs?"]),
         ("pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้", r"profit before (income )?tax"]),
-        ("tax", [r"(ค่าใช้จ่าย|รายได้)\s*\(?(ค่าใช้จ่าย|รายได้)?\)?\s*ภาษีเงินได้\s*$", r"ภาษีเงินได้\s*$",
+        # UTP '(ค่าใช้จ่าย) รายได้ภาษีเงินได้' must match before the OCI 'ภาษีเงินได้' row further down (L28)
+        ("tax", [r"\(?(ค่าใช้จ่าย|รายได้)\)?\s*\(?(ค่าใช้จ่าย|รายได้)?\)?\s*ภาษีเงินได้\s*$", r"ภาษีเงินได้\s*$",
                  r"(income )?tax (expenses?|income)\s*$"]),
         ("np", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*$", r"(net )?profit for the (period|year)\s*$"]),
         ("total_ci", [r"กำไร(ขาดทุน)?เบ็ดเสร็จรวมสำหรับ", r"total comprehensive income"]),
-        ("eps", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*\(บาท\)", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*\(บาท\)", r"basic earnings per share \(baht\)"]),
+        ("eps", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*\(บาท\)", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*(\(บาท\))?\s*$", r"basic earnings per share \(baht\)"]),
     ],
     "BS": [
         ("cash", [r"เงินสดและรายการเทียบเท่าเงินสด", r"cash and cash equivalents"]),
@@ -94,7 +98,8 @@ LABELS = {
         ("cf_fx_unreal", [r"(กำไร|ขาดทุน|\(กำไร\)).*อัตราแลกเปลี่ยน.*ยังไม่เกิดขึ้น", r"unrealised.*exchange"]),
         ("cfo", [r"(กระแส)?เงินสดสุทธิ\s*(ได้มาจาก|จาก|ใช้ไปใน|\(?ใช้ไปใน\)?)?\s*\(?(ใช้ไปใน)?\)?\s*กิจกรรมดำเนินงาน",
                  r"net cash (flows? )?(from|provided by|generated from|\(used in\)) operating"]),
-        ("capex_ppe", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*ที่ดิน\s*อาคาร", r"ซื้อที่ดิน\s*อาคาร", r"(acquisition|purchase)s? of (property|plant)"]),
+        ("capex_ppe", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*ที่ดิน\s*อาคาร", r"ซื้อที่ดิน\s*อาคาร",
+                       r"(เงินสด)?จ่าย(ซื้อ|ใน(การ)?ซื้อ)\s*สินทรัพย์ถาวร", r"(acquisition|purchase)s? of (property|plant)"]),
         ("capex_intang", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*สินทรัพย์ไม่มีตัวตน", r"(acquisition|purchase)s? of intangible"]),
         ("capex_mold", [r"ค่าแม่พิมพ์การผลิตรอตัดจ่าย", r"deferred (production )?mou?ld"]),
         ("cfi", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมลงทุน", r"net cash.*investing"]),
@@ -106,6 +111,7 @@ LABELS = {
 COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for st, rows in LABELS.items()}
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
+ZERO_IF_ABSENT = {"other_exp"}      # one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
          ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
@@ -263,15 +269,28 @@ class Extractor:
                 blk["note_col"] = nc
                 continue
             if not first:
-                continue
+                # UTP: 'รายได้อื่น' heading (no figures), sub-items, then a subtotal row with no label = other income (L28)
+                if blk.get("oi_open") and blk["st"] == "IS":
+                    blk["oi_open"] = False
+                    first = "รายได้อื่น"
+                    self.flags.append("OTHER INCOME from unlabelled subtotal %s:L%d" % (name, i + 1))
+                else:
+                    continue
             vals = values_of(cells, blk.get("note_col"))
             key = match(blk["st"], first)
+            if blk["st"] == "IS":
+                if key == "other_income":
+                    blk["oi_open"] = vals == []
+                elif key not in (None, "rev_sales"):
+                    blk["oi_open"] = False
             if key is None and pending and vals:
                 key = match(blk["st"], pending + " " + first)
             if vals is None:
                 if key:
                     self.flags.append("AMBIGUOUS ROW skipped %s:L%d %s: %s" % (name, i + 1, first, cells[1:]))
                 continue
+            if key == "eps" and len(vals) == 1 and NOTE_RX.match(str(vals[0]).rstrip("0").rstrip(".")):
+                vals = []                       # TMW 'กำไรต่อหุ้นขั้นพื้นฐาน | 21' = heading + note no.; the figure is below
             if not vals:
                 pending = first
                 continue
@@ -312,6 +331,10 @@ class Extractor:
                 for q in (2, 3, 4):
                     qk = "C|%s|%dQ%d" % (key, y, q)
                     a, b = ytd[q], self.facts.get(prev[q])
+                    if b is None and a is not None and key in ZERO_IF_ABSENT and \
+                            self.facts.get(prev[q].replace("|%s|" % key, "|rev_sales|")):
+                        # the earlier statement was read but has no such row (UTP fire loss only in FY-2565) = 0
+                        b = {"v": 0.0, "src": "no %s row in %s statement (= 0)" % (key, prev[q].split("|")[2])}
                     if qk in self.facts or a is None or b is None:
                         continue
                     self.facts[qk] = {"v": a["v"] - b["v"], "rank": 2,
@@ -406,6 +429,12 @@ class Extractor:
                     continue
                 if name.startswith("PBT") and not all(x in d for x in parts):
                     continue
+                if name.startswith("current +") and not all(x in d for x in parts):
+                    # a subtotal row with no label (UTP Q1/Q2-2567 'รวมสินทรัพย์หมุนเวียน' blank) - not a mismatch,
+                    # but say so: the check did not run for this period (L28)
+                    self.flags.append("TIE SKIPPED %s %s: %s not found in the statement" % (
+                        p, name, ", ".join(x for x in parts if x not in d)))
+                    continue
                 if name.startswith("revenue") and "total_rev" in d and "rev_sales" not in d:
                     continue
                 s = sum(d.get(x, 0) for x in parts)
@@ -452,7 +481,7 @@ def build_json(ex, files):
     fk = ex.facts
     quarters = sorted({k.split("|")[2] for k in fk if re.fullmatch(r"\d{4}Q[1-4]", k.split("|")[2])})
     years = sorted({int(k.split("|")[2][2:]) for k in fk if re.fullmatch(r"FY\d{4}", k.split("|")[2])})
-    return {"ticker": ex.t, "unit": "THB million (EPS in THB)", "generated": datetime.now().isoformat(timespec="seconds"),
+    out = {"ticker": ex.t, "unit": "THB million (EPS in THB)", "generated": datetime.now().isoformat(timespec="seconds"),
             "extractor": "extract_fs_lake.py", "entity_note": "C = the company's own statements (single entity when no group)",
             "fiscal": {"fy_end_month": fiscal.fy_end_month(ex.t, ex.table),
                        "keys": "company label: Q2-2569 -> 2026Q2, FY-2568 -> FY2025 (BE year the fiscal year starts - 543)"},
@@ -461,6 +490,10 @@ def build_json(ex, files):
             "quarters": quarters, "years": years,
             "facts": {k: {"v": round(v["v"], 6), "src": v["src"]} for k, v in sorted(fk.items())},
             "tieout": ex.tieout(), "tieout_checked": ex.tie_checked, "flags": sorted(set(ex.flags))}
+    ss = getattr(getattr(ex, "notes", None), "single_segment", None)
+    if ss:
+        out["single_segment"] = ss          # preflight STALE does not expect seg1_rev (memory.md L28)
+    return out
 
 
 CORE = ["rev_sales", "cogs", "selling", "admin", "op_profit", "fin_cost", "pbt", "tax", "np", "core_np", "eps",

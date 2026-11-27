@@ -19,10 +19,17 @@ sys.path.insert(0, str(HERE))
 import extract_fs_lake as X  # noqa: E402  (row_cells, parse_num, UNIT_RX, UNIT_SCALE, ce_key)
 
 HEAD_RX = re.compile(r"^\s*(\d{1,2})\s*\.\s*(\S.*)$")      # '9.  สินค้าคงเหลือ', '24.   ข้อมูลทางการเงินจำแนกตามส่วนงาน'
-INV_ROWS = [("inv_fg", r"สินค้าสำเร็จรูป"), ("inv_wip", r"งานระหว่างทำ|สินค้าระหว่างผลิต"), ("inv_rm", r"วัตถุดิบ"),
-            ("inv_transit", r"สินค้าระหว่างทาง"), ("inv_supplies", r"วัสดุ|อะไหล่"), ("inv_total", r"รวม")]
+# order matters: 'วัตถุดิบระหว่างทาง' (UTP) is in transit, not raw material; inv_net = the note's net line when the
+# note shows gross 'รวม' then 'หัก : ค่าเผื่อ...' then 'สินค้าคงเหลือ - สุทธิ' (UTP, L28)
+INV_ROWS = [("inv_fg", r"สินค้าสำเร็จรูป"), ("inv_wip", r"งานระหว่างทำ|สินค้าระหว่างผลิต"),
+            ("inv_transit", r"(สินค้า|วัตถุดิบ)ระหว่างทาง"), ("inv_rm", r"วัตถุดิบ"),
+            ("inv_supplies", r"วัสดุ|อะไหล่"), ("inv_allow", r"หัก\s*:?\s*ค่าเผื่อ"),
+            ("inv_net", r"(รวม)?สินค้าคงเหลือ\s*-?\s*สุทธิ"), ("inv_total", r"รวม")]
 NATURE = [("exp_chg_inv", r"การเปลี่ยนแปลงในสินค้า"), ("exp_mold", r"ซื้อแม่พิมพ์"),
-          ("exp_rm", r"วัตถุดิบและวัสดุ|วัตถุดิบใช้ไป"), ("exp_staff", r"ค่าใช้จ่าย(เกี่ยวกับ)?พนักงาน|เงินเดือน"),
+          ("exp_rm", r"วัตถุดิบ\s*และ\s*วัสดุ|วัตถุดิบใช้ไป"),
+          ("exp_staff", r"ค่าใช้จ่าย(เกี่ยวกับ)?(ผลประโยชน์)?พนักงาน|เงินเดือน"),
+          ("exp_repair", r"ค่าซ่อมแซม"), ("exp_inv_allow", r"ค่าเผื่อการลดมูลค่า|ขาดทุนจากการลดมูลค่า"),
+          ("exp_fire_loss", r"ผลเสียหายจากไฟไหม้"), ("exp_mgmt", r"ค่าตอบแทนผู้บริหาร"),
           ("exp_da", r"ค่าเสื่อมราคา"), ("exp_utilities", r"ค่าสาธารณูปโภค"), ("exp_freight", r"ค่าขนส่ง"),
           ("exp_tech_fee", r"ค่าบริการทางเทคนิค|ค่าธรรมเนียมทางเทคนิค|ค่าสิทธิ"), ("exp_directors", r"ค่าตอบแทนกรรมการ")]
 BOI_ROWS = [("dom", r"รายได้จากการขาย\s*ในประเทศ|รายได้ในประเทศ"), ("exp", r"รายได้จากการส่งออก|รายได้ต่างประเทศ"),
@@ -65,6 +72,7 @@ class Notes:
     def __init__(self, ex):
         self.ex = ex                       # extract_fs_lake.Extractor (facts, flags, put)
         self.segment_names = {}
+        self.single_segment = None         # src of 'ดำเนินกิจการในส่วนงานเดียว' (UTP) - no segment table to expect
 
     def f(self, key, per):
         v = self.ex.facts.get("C|%s|%s" % (key, per))
@@ -86,6 +94,10 @@ class Notes:
                 v = nums(cells)
                 if key and len(v) in (2, 6) and key not in got:
                     got[key] = (v, i + 1)
+            if "inv_net" in got:                    # gross 'รวม' -> inv_gross; the net line is the total that ties
+                if "inv_total" in got:
+                    got["inv_gross"] = got["inv_total"]
+                got["inv_total"] = got.pop("inv_net")
             if "inv_total" not in got or sc is None:
                 continue
             v, ln = got["inv_total"]
@@ -113,7 +125,7 @@ class Notes:
 
     # --------------------------------------------------------------- expenses by nature (annual)
     def nature(self, lines, name, cur, prior):
-        for t, s, e in find(lines, r"ค่าใช้จ่ายตามลักษณะ"):
+        for t, s, e in find(lines, r"ค่าใช้จ่ายตาม(ลักษณะ|ธรรมชาติ)"):   # UTP FY-2567+ renamed the note (L28)
             sc = unit_in(lines, s, e)
             if sc is None:
                 self.ex.flags.append("NOTE nature %s: no unit row" % name)
@@ -137,6 +149,11 @@ class Notes:
     def segments(self, lines, name, candidates):
         """candidates: period keys this notes file can hold (current + comparative, each duration)"""
         for t, s, e in find(lines, r"ส่วนงาน"):
+            for i in range(s, e):
+                if re.search(r"ส่วนงาน(ที่รายงาน)?(เพียง)?\s*ส่วนงานเดียว|ในส่วนงานเดียว|single (reportable|operating) segment",
+                             lines[i], re.I):
+                    self.single_segment = "%s:L%d" % (name, i + 1)     # newest file read last wins (L28)
+                    break
             sc = unit_in(lines, s, e)
             names = [re.sub(r"\s+", " ", ln.strip()) for ln in lines[s:e]
                      if re.match(r"^\s*ส่วนงาน\S+", ln) and not ln.startswith("|") and len(ln.strip()) < 80]
