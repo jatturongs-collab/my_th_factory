@@ -80,8 +80,9 @@ def cagr(a, b, n):
     return (b / a) ** (1 / n) - 1
 
 
-def candidates(sdir, patterns, limit=30, files=None):
-    """file:line hits for the agent to read (beds, occupancy, targets...)."""
+def candidates(sdir, patterns, limit=30, files=None, good=None, bad=None):
+    """file:line hits for the agent to read (beds, occupancy, targets...). good / bad = ranking regexes (factory mode
+    passes its own; the defaults are the hospital ones)."""
     files = files or (glob.glob(os.path.join(sdir, "md", "raw", "*.md")) + glob.glob(os.path.join(sdir, "PDF", "*.txt")) +
                       glob.glob(os.path.join(sdir, "md", "*.md")) + glob.glob(os.path.join(sdir, "*.md")))
     try:
@@ -109,8 +110,8 @@ def candidates(sdir, patterns, limit=30, files=None):
     def yr(h):
         m = re.search(r"(25\d\d|20\d\d)", h["doc"] + h["file"])
         return int(m.group(1)) if m else 0
-    good = re.compile(fold(r"ครองเตียง|occupan|โรงพยาบาล|รพ\.|hospital|ห้องตรวจ|เป้า|target|guidance"), re.I)
-    bad = re.compile(fold(r"โรงแรม|hotel|hospitel|residence|ESG|คาร์บอน"), re.I)
+    good = re.compile(fold(good or r"ครองเตียง|occupan|โรงพยาบาล|รพ\.|hospital|ห้องตรวจ|เป้า|target|guidance"), re.I)
+    bad = re.compile(fold(bad or r"โรงแรม|hotel|hospitel|residence|ESG|คาร์บอน"), re.I)
     for h in hits:
         t = fold(h["text"])
         h["score"] = (2 if good.search(t) else 0) - (3 if bad.search(t) else 0)
@@ -764,8 +765,26 @@ def sdir_for(a):
     return os.path.join(root, a.ticker)
 
 
+def factory_stock(sd, ticker):
+    """factory financials (extract_fs_lake.py) -> deepdive_factory; hospital stocks keep this file's path unchanged"""
+    import deepdive_factory as DF
+    return DF if DF.is_factory(sd, ticker) else None
+
+
+PHASE4 = ("STOP: %s is a factory stock - the factory deep-dive %s is phase 4 (not built yet). "
+          "Run `deepdive.py data` for the S2 digest.")
+
+
 def cmd_data(a):
     sd = sdir_for(a)
+    DF = factory_stock(sd, a.ticker)
+    if DF:
+        p = DF.build_pack(sd, a.ticker)
+        out = os.path.join(sd, "report", "%s_deepdive_data.json" % a.ticker)
+        json.dump(p, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
+        print(DF.digest(p))
+        print("\n-> %s" % out)
+        return 0
     p = build_pack(sd, a.ticker, a.rebuild, peers=a.peers.split(",") if a.peers else None)
     out = os.path.join(sd, "report", "%s_deepdive_data.json" % a.ticker)
     json.dump(p, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
@@ -776,6 +795,8 @@ def cmd_data(a):
 
 def cmd_check(a):
     sd = sdir_for(a)
+    if factory_stock(sd, a.ticker):
+        sys.exit(PHASE4 % (a.ticker, "narrative check"))
     p = S.load_json(os.path.join(sd, "report", "%s_deepdive_data.json" % a.ticker)) or build_pack(sd, a.ticker)
     nar = S.load_json(a.narrative or os.path.join(sd, "report", "%s_deepdive_narrative.json" % a.ticker))
     if not nar:
@@ -790,9 +811,11 @@ def cmd_check(a):
 
 def cmd_render(a):
     import preflight as PF                     # gate (memory.md L7): no render while preflight FAILs; owner waives in reports/<T>/waivers.md
+    sd = sdir_for(a)
+    if factory_stock(sd, a.ticker):
+        sys.exit(PHASE4 % (a.ticker, "render"))
     PF.gate(a.ticker)
     import render_deepdive as R
-    sd = sdir_for(a)
     p = build_pack(sd, a.ticker, a.rebuild, quiet=True, peers=a.peers.split(",") if getattr(a, "peers", None) else None)
     json.dump(p, open(os.path.join(sd, "report", "%s_deepdive_data.json" % a.ticker), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
     nar_p = a.narrative or os.path.join(sd, "report", "%s_deepdive_narrative.json" % a.ticker)
