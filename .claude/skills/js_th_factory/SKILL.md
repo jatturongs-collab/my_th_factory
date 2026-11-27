@@ -86,7 +86,12 @@ The hospital steps below (snapshot pack, SSO, mix) do not apply to them. Factory
   (Tier 3, embedded PNG); `<T>_tearsheet_<Q>-vN.html` is written beside the report and `publish` copies both.
 - Factory report sections: 1 sources + data flags, 2 verdict + kill criteria (thesis_kpi), 3 P&L, 4 segments + GP bridge
   + 4b fiscal-year mix, 5 cash / inventory / working capital / CFO-capex, 6 Oppday (Tier 2), 7 CIPA (Tier 3) + watchlist,
-  8 after-quarter cross-check.
+  8 after-quarter cross-check, 9 Appendix — ไฟล์ที่เกี่ยวข้อง.
+- **Appendix (both factory modes, owner 27 Nov 2569):** `report_files.py` builds the file table at render (never by hand):
+  this report .md/.html, paired tearsheet, newest report of the other mode, FACTS, sources_used / preflight / leading of
+  the quarter (Mode 1: newest quarter = the one preflight ran for), newest finance model .xlsx (work path flagged when not
+  published), newest published narrative json, lake thesis.md, `<T>_kill_criteria.json`, CIPA chart. md = full paths,
+  html = file:/// links; a missing file says "ยังไม่มี". Mode 2 = §9, Mode 1 (§0-§9) = §10.
 Kill criteria "Now" (memory.md L22): `thesis_kpi.py <T> <Q>` reads the rules from `reports\<T>\<T>_kill_criteria.json`
 (data, owner approves; `approved: false` = draft, flagged KPI_DRAFT) and computes every quarter a rule needs from
 financials.json, src per quarter, missing = n/a. `data` puts it in the pack (`thesis_kpi`) and §2; `check` fails when a
@@ -130,11 +135,9 @@ guru `DIGEST.md`s, `thesis.md`, `references/deepdive_narrative_schema.md`, the p
 Every number either appears in the digest/FACTS or carries `src`; computed figures say how. Unknown = say not disclosed.
 
 **Factory stocks (owner 27 Nov 2569)** - schema `references/factory_narrative_schema.md`, example in that file; inputs as above
-plus `reports\<T>
-lm_brief.md` and `reports\<T>\<T>_leading_<Q>.md`; no `assets/VIH_...` example, no K. Pop checklist:
+plus `reports\<T>\nlm_brief.md` and `reports\<T>\<T>_leading_<Q>.md`; no `assets/VIH_...` example, no K. Pop checklist:
 
-| Lane | Keys -> `work\<T>
-eport\_lane_<X>.json` |
+| Lane | Keys -> `work\<T>\report\_lane_<X>.json` |
 |---|---|
 | A engine & cost (priorities 1-2) | `profit_engine` (`notes`, `leading` with src, `future`), `raw_materials` |
 | B operations & market (priorities 3-5) | `sga`, `capacity` (`rows` with src, `notes`), `market` (`customers`, `competitors`, `substitutes`, `notes`), `financial_notes` |

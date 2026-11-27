@@ -480,6 +480,7 @@ def build_md(pk, nar):
         L.append("")
     if not items:
         L += ["ไม่มีเอกสารภายนอกหลังสิ้นงวด", ""]
+    L += __import__("report_files").section(9)      # §9 appendix: file list filled at render by report_files.fill()
     L += ["---", "ป้ายแหล่ง: Tier 1 = งบ หมายเหตุ MD&A One Report · Tier 2 = Oppday / AGM / company visit · Tier 3 = CIPA, guru, ThaiVI, โบรกเกอร์ (เบาะแสเท่านั้น)"]
     return "\n".join(L) + "\n"
 

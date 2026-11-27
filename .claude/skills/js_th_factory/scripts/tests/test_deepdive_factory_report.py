@@ -145,6 +145,18 @@ class Render(unittest.TestCase):
         # tearsheet panels (owner 27 Nov 2569): html has them, md keeps a pointer, no marker left; the one-pager is written
         md, html = open(md_p, encoding="utf-8").read(), open(html_p, encoding="utf-8").read()
         self.assertNotIn("⟦", md + html)
+        # memory.md L17: periods the renderer writes itself (flags, §4 table, CAGR base, CIPA table) carry month ranges
+        import re as _re
+        rng = _re.compile(r"(FY25\d\d|Q[1-4]/25\d\d) \([ก-๙.]+\d*–[ก-๙.]+\d\d\)")
+        for ln in md.splitlines():
+            if ln.startswith("- 🚩") or ln.startswith("| FY") or ln.startswith("| Q") or ln.startswith("CAGR"):
+                self.assertRegex(ln, rng)
+        self.assertEqual(RF.full(p, "Q1-2568"), "Q1/2568 (เม.ย.–มิ.ย.68)")
+        self.assertIn("## 10. Appendix — ไฟล์ที่เกี่ยวข้อง", md)                   # owner 27 Nov 2569, report_files.py
+        self.assertLess(md.index("## 9."), md.index("## 10. Appendix"))
+        self.assertIn("TMW_DeepDive_Report_2568-v1.md", md)
+        self.assertIn("TMW_tearsheet_Q4-2568-v1.html", md)
+        self.assertIn('<a href="file:///', html)
         for t in ("REVENUE BY SEGMENT", "INVENTORY (แท่ง)", "REVENUE (annual)", "DIVIDEND: EPS vs DPS"):
             self.assertIn(t, html)
         self.assertIn("tearsheet", md)

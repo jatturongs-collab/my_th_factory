@@ -17,6 +17,7 @@ from pathlib import Path
 import fiscal
 import render_quarterly as R
 import tearsheet as TS                    # the factory skill's only chart engine (owner 27 Nov 2569)
+import report_files as RFILES             # §10 appendix: file list built by script (owner 27 Nov 2569)
 import tiers
 
 HERE = Path(__file__).resolve().parent
@@ -283,6 +284,11 @@ def check(p, nar, facts=None):
 
 
 # ------------------------------------------------------------------ render
+def full(p, key):
+    """json key or Q1-2568 -> label + month range (memory.md L17)"""
+    return fiscal.display(p["ticker"], key if re.fullmatch(r"(Q[1-4]|FY|[369]M)-25\d\d", key) else fiscal.from_key(key))
+
+
 def short(key):
     return fiscal.from_key(key).replace("FY-", "FY").replace("-", "/")
 
@@ -418,7 +424,7 @@ def build_md(p, nar, problems=()):
             " (ตัวอย่างน้อยกว่า 8)" if (ld.get("n") or 0) < 8 else "", ld.get("report")))
         w("")
         table(o, ["ไตรมาส", "ส่วนงาน YoY", "CIPA YoY"],
-              [[x["q"].replace("-", "/"), "%+.1f%%" % x["seg_yoy"], "%+.1f%%" % x["cipa_yoy"]] for x in ld.get("pairs") or []])
+              [[full(p, x["q"]), "%+.1f%%" % x["seg_yoy"], "%+.1f%%" % x["cipa_yoy"]] for x in ld.get("pairs") or []])
     else:
         w("_ยังไม่มีไฟล์ leading indicator (`leading_cipa.py %s`)_" % t)
     w("")
@@ -459,7 +465,7 @@ def build_md(p, nar, problems=()):
     lp = (p.get("lifecycle_pop") or {}).get("rows") or []
     if lp:
         table(o, ["ปีบัญชี", "รายได้ YoY", "กำไรปกติก่อนภาษี YoY", "เท่าของ", "GPM ส่วนเพิ่ม", "Capex/ค่าเสื่อม"],
-              [[short(r["fy"]), pc(r["rev_g"], True), pc(r["pbt_g"], True), n2(r["mult"], 1), pc(r["incr_gpm"]), n2(r["capex_da"])] for r in lp])
+              [[full(p, r["fy"]), pc(r["rev_g"], True), pc(r["pbt_g"], True), n2(r["mult"], 1), pc(r["incr_gpm"]), n2(r["capex_da"])] for r in lp])
         w("<sub>%s</sub>" % R.esc_md(p["lifecycle"]["phase"]))
     cap = nar.get("capacity") or {}
     cap = cap if isinstance(cap, dict) else {"notes": cap}
@@ -507,7 +513,7 @@ def build_md(p, nar, problems=()):
     legend(o, p, cols)
     w("")
     w("CAGR %d ปี: %s · %d ปีจาก %s: %s" % (p["n_years"], ", ".join("%s %s" % (k, pc(v)) for k, v in p["cagr"].items()),
-                                         p["trend_years"], short(p["trend_base"]), ", ".join("%s %s" % (k, pc(v)) for k, v in p["cagr3"].items())))
+                                         p["trend_years"], full(p, p["trend_base"]), ", ".join("%s %s" % (k, pc(v)) for k, v in p["cagr3"].items())))
     w("")
     w(TS.MARK % "annual")
     w("")
@@ -552,7 +558,10 @@ def build_md(p, nar, problems=()):
               align=["l"] * 4)
     w("\n**ผล check ของ narrative:** %s" % ("CLEAN ✅" if not problems else "%d ข้อ" % len(problems)))
     o.extend("- ⚠ %s" % R.esc_md(x) for x in problems)
-    w("\n---\n<sub>ไม่ใช่คำแนะนำการลงทุน — เจ้าของเป็นผู้ตัดสินใจ (AGENTS.md)</sub>")
+    # §10 appendix: the file list is built by report_files.py at write() (owner 27 Nov 2569)
+    w("")
+    o.extend(RFILES.section(10))
+    w("---\n<sub>ไม่ใช่คำแนะนำการลงทุน — เจ้าของเป็นผู้ตัดสินใจ (AGENTS.md)</sub>")
     return "\n".join(o) + "\n"
 
 
@@ -593,10 +602,13 @@ def write(p, nar, outdir, problems=(), version=None):
     html = R.md_to_html(md, "%s Deep-Dive %s" % (p["ticker"], short(p["fys"][-1])))
     blocks, css, ts = tearsheet_blocks(p)
     md, html = TS.swap(md, html, blocks, TS_MD, css)
+    tp = TS.next_path(Path(outdir), p["ticker"], ts["quarter"]) if ts else None
+    T = p["ticker"]
+    cipa = RFILES.lake_cipa_newest() if RFILES.newest(Path(JS["reports_root"]) / T, "%s_leading_Q?-25??.md" % T) else None
+    md, html = RFILES.fill(md, html, RFILES.rows(T, "annual", "%s-v%d" % (s, v), tp.name if tp else None, cipa_path=cipa))
     open(md_p, "w", encoding="utf-8").write(md)
     open(html_p, "w", encoding="utf-8").write(html)
     if ts:                                           # the one-page tearsheet of the same fiscal year, beside the report
-        tp = TS.next_path(Path(outdir), p["ticker"], ts["quarter"])
         tp.write_text(ts["page"], encoding="utf-8")
         print("-> %s (tearsheet)" % tp)
     return md_p, html_p

@@ -77,8 +77,9 @@ class TmwPack(unittest.TestCase):
 
     def test_auto_narrative_renders(self):
         md = QF.build_md(self.pk, QF.auto_narrative(self.pk))
-        for sec in ("## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "## 7.", "## 8."):
+        for sec in ("## 1.", "## 2.", "## 3.", "## 4.", "## 5.", "## 6.", "## 7.", "## 8.", "## 9. Appendix"):
             self.assertIn(sec, md)
+        self.assertLess(md.index("## 8."), md.index("## 9. Appendix"))
         self.assertIn("ร่างอัตโนมัติ", md)
 
 

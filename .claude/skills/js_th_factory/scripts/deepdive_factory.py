@@ -351,17 +351,17 @@ def build_pack(sdir, ticker, root=None):
             if c is not None and abs(c) > 0.15 and abs((L[p1].get(k) or 0) - (L[p0].get(k) or 0)) >= 5:
                 lab = dict(LINES_FY).get(k) or dict(S.LINE_DEFS).get(k, k if k != "inv_total" else "สินค้าคงเหลือ")
                 flags.append({"id": "fy_%s" % k, "change": c, "text": "%s %s %+.1f%% (%s → %s ลบ.)" % (
-                    lab, short(p1), c * 100, "{:,.2f}".format(L[p0][k]), "{:,.2f}".format(L[p1][k]))})
+                    lab, label(ticker, p1), c * 100, "{:,.2f}".format(L[p0][k]), "{:,.2f}".format(L[p1][k]))})
         for r in nature:
             a, b = r["share"].get(p1), r["share"].get(p0)
             if a is not None and b is not None and abs(a - b) >= 0.01:
                 flags.append({"id": "nature_%s" % r["id"], "change": a - b, "text": "%s/รายได้ %s %.1f%% เทียบ %.1f%% (%+.1f pt)" % (
-                    r["label"], short(p1), a * 100, b * 100, (a - b) * 100)})
+                    r["label"], label(ticker, p1), a * 100, b * 100, (a - b) * 100)})
         for r in seg_rows:
             a, b = r["gpm"].get(p1), r["gpm"].get(p0)
             if a is not None and b is not None and abs(a - b) >= 0.03:
                 flags.append({"id": "seg_gpm_%s" % r["id"], "change": a - b, "text": "GPM %s %s %.1f%% เทียบ %.1f%% (%+.1f pt)" % (
-                    r["label"], short(p1), a * 100, b * 100, (a - b) * 100)})
+                    r["label"], label(ticker, p1), a * 100, b * 100, (a - b) * 100)})
 
     checks = []
     for per in fys:
