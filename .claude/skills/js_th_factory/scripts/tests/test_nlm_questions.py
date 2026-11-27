@@ -56,7 +56,8 @@ class Parse(unittest.TestCase):
     @unittest.skipUnless(REAL.is_file(), "TMW question set not on this machine")
     def test_tmw_question_set(self):
         qs = N.parse(REAL.read_text(encoding="utf-8"))
-        self.assertEqual([q["id"] for q in qs], ["Q%d" % i for i in range(1, 16)])
+        self.assertGreaterEqual(len(qs), 22)                 # Q1-15 ThaiVI + Q16-22 AGM (27 Nov 2569); owner may add more
+        self.assertEqual([q["id"] for q in qs], ["Q%d" % i for i in range(1, len(qs) + 1)])
         self.assertTrue(all(len(q["q"]) > 100 for q in qs))
 
 
