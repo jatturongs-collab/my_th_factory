@@ -43,6 +43,7 @@ EXPENSE = {"cogs", "selling", "admin", "fin_cost"}    # shown as positive amount
 BALANCE_ROWS = [("cust_adv", "เงินรับล่วงหน้าจากลูกค้า"), ("inventory", "สินค้าคงเหลือ"), ("receivables", "ลูกหนี้การค้า"),
                 ("payables", "เจ้าหนี้การค้า"), ("cash", "เงินสดและรายการเทียบเท่า"), ("backlog", "Backlog (Oppday, Tier 2)")]
 TIER2_KEYS = {"backlog"}
+SHARE_LABEL_MIN = 0.10      # % of revenue printed inside a segment bar only from this share up (TMW molds ~2% stay unlabelled)
 
 
 class Stop(Exception):
@@ -323,9 +324,16 @@ def chart(cats, series, w=372, h=200, lfmt=None, rfmt=None, cat_tips=None, label
                 y1, y2 = y_of("l", base), y_of("l", base + v)
                 out.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"><title>%s</title></rect>'
                            % (cx0, min(y1, y2), bw, abs(y2 - y1), s["color"], esc(tip(s, i, cat_tips[i], v))))
-                if s.get("inner") and abs(y2 - y1) > label_size + 3 and text_w(s.get("fmt", lfmt)(v), label_size - 1) < bw:
-                    out.append('<text x="%.1f" y="%.1f" class="lb in" text-anchor="middle">%s</text>'
-                               % (cx0 + bw / 2, (y1 + y2) / 2 + 3, esc(s.get("fmt", lfmt)(v))))
+                iv = s["inner_vals"][i] if s.get("inner_vals") else (v if s.get("inner") else None)
+                if iv is not None:
+                    txt = (s.get("inner_fmt") or s.get("fmt", lfmt))(iv)
+                    tw, hh = text_w(txt, label_size - 1), abs(y2 - y1)
+                    if hh > label_size + 3 and tw < bw:
+                        out.append('<text x="%.1f" y="%.1f" class="lb in" text-anchor="middle">%s</text>'
+                                   % (cx0 + bw / 2, (y1 + y2) / 2 + 3, esc(txt)))
+                    elif hh > tw + 2 and bw > label_size - 1:
+                        out.append('<text transform="translate(%.1f %.1f) rotate(-90)" class="lb in" text-anchor="middle" dy="0.35em">%s</text>'
+                                   % (cx0 + bw / 2, (y1 + y2) / 2, esc(txt)))
                 if v >= 0:
                     pos += v
                 else:
@@ -563,7 +571,11 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
             rss.append(rs)
             gss.append("%s ÷ %s" % (gs, rs))
         col = SEG_COLORS[j % len(SEG_COLORS)]
-        s5a.append(dict(name=short(nm), kind="stack", vals=vals, srcs=rss, color=col, fmt=f_amt))
+        rev_tot = [D.line("rev", k, gap=False)[0] for k in q16]
+        share = [ratio(r, t) for r, t in zip(vals, rev_tot)]
+        s5a.append(dict(name=short(nm), kind="stack", vals=vals, srcs=rss, color=col, fmt=f_amt,
+                        inner_vals=[x if x is not None and x >= SHARE_LABEL_MIN else None for x in share],
+                        inner_fmt=lambda v: f_pct(v, 0)))
         s5b.append(dict(name="GP% " + short(nm), kind="line", vals=gps, srcs=gss, color=col, fmt=f_pct))
     if not segs:
         D.gap("ข้อมูลส่วนงาน (segments)", "ทุกงวด")
@@ -704,8 +716,6 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     body.append('</div><div class="sec">อัตรากำไรและประสิทธิภาพ</div><div class="g">')
     body.append(panel("%GPM / %SG&A / %NPM", C(s4a, q16, xq, w=752, lfmt=lambda v: f_pct(v, 0)), span=2))
     body.append(panel("OPERATING PROFIT / %OPM", C(s4b, q16, xq, w=752), span=2))
-    # ---- S4b EBIT (owner 27 Nov 2569)
-    body.append('</div><div class="sec">EBIT — การเติบโตก่อนดอกเบี้ยและภาษี (ตัดผล BOI)</div><div class="g">')
     seg_keys = sorted(segs)
 
     def share_series(pers):
@@ -714,13 +724,6 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
         return [dict(name=short(segs[sk]), kind="line", vals=sh[sk], color=SEG_COLORS[j % len(SEG_COLORS)], fmt=lambda v: f_pct(v, 0),
                      srcs=["%s_gp ÷ รวม GP ส่วนงาน: %s" % (sk, D.raw(sk + "_gp", p)[1]) for p in pers])
                 for j, sk in enumerate(seg_keys)]
-    ebit = ser(D, "ebit", q16, "EBIT", "bar", NAVY)
-    ebit_avg = dict(name="EBIT เฉลี่ย 4 ไตรมาส", kind="line", vals=rolling_avg(ebit["vals"]), color=ORANGE, dash=True,
-                    labels=False, fmt=f_amt)
-    s4e = [ebit, ebit_avg, ser(D, "ebit_m", q16, "EBIT margin", "line", GREEN, axis="r", fmt=f_pct),
-           ser(D, "core_op_m", q16, "(GP − SG&A) / Revenue", "line", RED, axis="r", fmt=f_pct, dash=True, labels=False)]
-    body.append(panel("EBIT (แท่ง) / EBIT MARGIN (เส้น)", C(s4e, q16, xq, w=1506), span=4,
-                      note="EBIT = กำไรก่อนภาษี + ต้นทุนทางการเงิน (ก่อนดอกเบี้ยและภาษี จึงไม่มีผล BOI); เส้นประแดง = กำไรจากการขายหลัก ไม่รวมรายได้อื่น/FX"))
     body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้, ในประเทศ-ส่งออก</div><div class="g">')
     body.append(panel("REVENUE BY SEGMENT (ล้านบาท)", C(s5a, q16, xq) if s5a else '<div class="nab">N/A — ไม่มีข้อมูลส่วนงาน</div>'))
     body.append(panel("GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า",
@@ -735,12 +738,12 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     body.append('</div><div class="sec">ภาพรายปี — 3 ปีบัญชีล่าสุด + YTD</div><div class="g">')
     for title, ss in s6:
         body.append(panel(title, C(ss, ann, xa)))
-    body.append('</div><div class="sec">ต้นทุนการเงิน ภาษี ปันผล และฤดูกาล</div><div class="g">')
-    body.append(panel("FINANCE COST (แท่ง) / EFFECTIVE TAX RATE (เส้น)", C(s4c, q16, xq, lfmt=lambda v: f_amt(v, 1))))
+    body.append('</div><div class="sec">ปันผล ฤดูกาล ต้นทุนการเงินและภาษี</div><div class="g">')
     body.append(panel("DIVIDEND: EPS vs DPS / PAYOUT", C(s7a, fy5, [disp(k).replace(" (", "\n(") for k in fy5], lfmt=f_eps),
                       note="DPS: %s" % (mk.get("dps_note") or "N/A")))
     body.append(panel("%s QUARTERLY: EPS vs INTERIM DPS" % ("FY%d" % (ce + fiscal.BE)), C(s7b, qcur, [disp(k).replace(" (", "\n(") for k in qcur], lfmt=f_eps)))
     body.append(panel("SEASONAL: สัดส่วนรายได้ตามไตรมาส (เฉลี่ย %s)" % pie_years, pie(pie_parts) if full else '<div class="nab">N/A</div>'))
+    body.append(panel("FINANCE COST (แท่ง) / EFFECTIVE TAX RATE (เส้น)", C(s4c, q16, xq, lfmt=lambda v: f_amt(v, 1))))
     body.append("</div>")
     flags = fin.get("flags") or []
     body.append(
@@ -748,8 +751,7 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
         'DPS ปีล่าสุด: %s. ไม่มีตัวเลข Tier 3 ในหน้านี้; ไม่มีมูลค่าเหมาะสม/คำแนะนำ (L20). '
         '<b>สูตร:</b> Revenue = รายได้จากการขาย · GP = Revenue − COGS · SG&A = ค่าใช้จ่ายในการขาย + บริหาร · '
         '%%GPM %%SG&A %%OPM %%NPM = ÷ Revenue · Operating profit = ตามงบ · ETR = ภาษีเงินได้ ÷ กำไรก่อนภาษี · '
-        'EBIT = กำไรก่อนภาษี + ต้นทุนทางการเงิน · EBIT margin = EBIT ÷ Revenue · EBIT เฉลี่ย 4 ไตรมาส = ค่าเฉลี่ย 4 ไตรมาสล่าสุด · '
-        'ส่วนแบ่งกำไรขั้นต้น = GP ส่วนงาน ÷ GP รวมทุกส่วนงาน · '
+        'ส่วนแบ่งกำไรขั้นต้น = GP ส่วนงาน ÷ GP รวมทุกส่วนงาน · %% ในแท่งรายได้ส่วนงาน = รายได้ส่วนงาน ÷ รายได้จากการขาย (แสดงเมื่อ ≥ 10%%) · '
         'DIO = สินค้าคงเหลือ ÷ COGS ไตรมาส × 91.25 ·Payout = DPS ÷ EPS · Q4 = ปี − 9 เดือน (ดู src) · %%CHG ฐานติดลบ = n/m. '
         '<b>ข้อสังเกตคุณภาพข้อมูล:</b> %d รายการใน financials.json (RESTATED? / NOTE TIE / CORE FX) — ดู finance model.</div>'
         % (esc("%s_financials.json" % ticker), esc(tiers.LABEL_TH[tiers.T1]), esc(fin.get("extractor")), esc(fin.get("generated", "")),
