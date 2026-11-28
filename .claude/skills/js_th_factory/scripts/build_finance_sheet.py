@@ -120,7 +120,7 @@ class Facts:
                 e, key, per = k.split("|")
                 npv = fin["facts"].get(f"{e}|np|{per}")
                 if key == "core_np" and npv is not None:
-                    self.f[f"{e}|one_off|{per}"] = {"v": npv["v"] - v["v"], "src": "FX ที่ยังไม่เกิดขึ้น หลังภาษี: " + v["src"]}
+                    self.f[f"{e}|one_off|{per}"] = {"v": npv["v"] - v["v"], "src": "FX + เพลิงไหม้ หลังภาษี: " + v["src"]}
         # one-offs are entered per quarter (after tax, consolidated) and rolled up into FY and YTD columns
         for o in asm.get("one_offs") or []:
             per = o["period"]
@@ -146,13 +146,24 @@ class Facts:
             if key == "rev_hosp":
                 return r(ent, "rev_sales", per)
             if key == "oth_inc":
+                # fire compensation (UTP FY-2566) is inside the statement's other income: taken out to row fire_gl
+                fc, sc = r(ent, "fire_comp", per)
+                less = (fc or 0.0, " − เงินชดเชยเพลิงไหม้ (%s)" % sc if fc else "")
                 tr, s = r(ent, "total_rev", per); rs, _ = r(ent, "rev_sales", per)
                 if tr is not None and rs is not None:
-                    return tr - rs, f"รวมรายได้ − รายได้จากการขาย ({s})"
+                    return tr - rs - less[0], f"รวมรายได้ − รายได้จากการขาย ({s}){less[1]}"
                 oi, s = r(ent, "other_income", per); ox, sx = r(ent, "other_exp", per)
-                if ox is not None:       # UTP FY-2565 fire loss sits inside operating profit (memory.md L28)
-                    return (oi or 0.0) - abs(ox), f"รายได้อื่น ({s}) − ค่าใช้จ่ายอื่น/ผลเสียหาย ({sx})"
-                return oi, s
+                if oi is None and ox is None:
+                    return None, None
+                if ox is not None:
+                    return (oi or 0.0) - abs(ox) - less[0], f"รายได้อื่น ({s}) − ค่าใช้จ่ายอื่น ({sx}){less[1]}"
+                return oi - less[0], f"{s}{less[1]}"
+            if key == "fire_gl":
+                # one-off fire items before tax, own row (owner 27 Nov 2569): loss (−) + insurance compensation (+)
+                (fl, sl), (fc, sc) = r(ent, "fire_loss", per), r(ent, "fire_comp", per)
+                if fl is None and fc is None:
+                    return None, None
+                return -abs(fl or 0.0) + (fc or 0.0), "; ".join(x for x in (sl and "ผลเสียหาย: " + sl, sc and "เงินชดเชย: " + sc) if x)
             if key == "div_inc":
                 return (0.0, "no dividend income line") if r(ent, "rev_sales", per)[0] is not None else (None, None)
             if key == "equity_owners":
@@ -430,7 +441,7 @@ class Tab:
 
 # Rows that may legitimately be empty (no line item in the filing) -> treated as 0 in arithmetic
 OPTIONAL_ROWS = {"fin_inc", "assoc", "one_off", "div_inc", "ecl", "eq_nci", "debt", "lease", "nci", "st_inv", "fin", "other", "elim", "sso",
-                 "fx_unreal"}
+                 "fx_unreal", "fire_gl"}
 
 # =============================================================================
 # Row specifications
@@ -556,8 +567,8 @@ FACTORY_LABELS = {
     "sga_pct": "% SG&A ต่อรายได้จากการขาย",
     "nci": "หัก ส่วนของผู้มีส่วนได้เสียที่ไม่มีอำนาจควบคุม (ไม่มี: งบเดี่ยว)",
     "np_owners": "กำไรสุทธิ (Net Profit, งบเฉพาะกิจการ)",
-    "one_off": "หัก FX หลังภาษี + รายการพิเศษ (after tax; FX จาก MD&A เมื่อมี ไม่มีใช้งบกระแสเงินสด)",
-    "core_np": "กำไรปกติ (Core Profit = NP − FX หลังภาษี)",
+    "one_off": "หัก FX + เพลิงไหม้ หลังภาษี + รายการพิเศษ (after tax; FX จาก MD&A เมื่อมี ไม่มีใช้งบกระแสเงินสด)",
+    "core_np": "กำไรปกติ (Core Profit = NP − FX − เพลิงไหม้ หลังภาษี)",
     "inv": "สินค้าคงเหลือ (Inventories)",
     "eq_owners": "ส่วนของผู้ถือหุ้น (Shareholders' Equity)",
     "dio": "ระยะเวลาสินค้าคงคลัง (DIO, วัน)",
@@ -566,7 +577,11 @@ FACTORY_LABELS = {
     "chk_np": "ตรวจสอบ NP − Reported = 0.00",
 }
 FACTORY_DROP = {"ecl", "ecl_pct", "eq_nci"}
+# EBIT keeps the fire one-off (it is inside the statement's operating profit) but total revenue does not
+FACTORY_FORMULA = {"ebit": "[total_rev]-[cogs]-[sga]+N([fire_gl])"}
 FACTORY_AFTER = {
+    "oth_inc": [{"id": "fire_gl", "label": "ผลเสียหาย (−) / เงินชดเชย (+) จากเพลิงไหม้ ก่อนภาษี (รายการครั้งเดียว ไม่รวมในรายได้อื่น)",
+                 "kind": "in", "key": "fire_gl", "lvl": 1}],
     "ebitda_m": [{"id": "fx_unreal", "label": "กำไร(ขาดทุน)จากอัตราแลกเปลี่ยนที่ยังไม่เกิดขึ้น ก่อนภาษี (งบกระแสเงินสด)",
                   "kind": "in", "key": "fx_unreal_pl", "lvl": 1},
                  {"id": "fx_mda", "label": "กำไร(ขาดทุน)จากอัตราแลกเปลี่ยนรวม ก่อนภาษี (MD&A — เฉพาะงวดที่ระบุ)",
@@ -591,6 +606,8 @@ def factory_rows():
         s = dict(spec)
         if s["id"] in FACTORY_LABELS:
             s["label"] = FACTORY_LABELS[s["id"]]
+        if s["id"] in FACTORY_FORMULA:
+            s["f"] = FACTORY_FORMULA[s["id"]]
         out.append(s)
         out += FACTORY_AFTER.get(s["id"], [])
     return out

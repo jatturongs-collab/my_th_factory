@@ -82,8 +82,9 @@ def rows(ticker, mode, report_stem, tearsheet_name=None, quarter=None, cipa_path
     else:
         out.append(_pick("รายงาน Mode 2 (ไตรมาส) ฉบับล่าสุด", R, "%s_Quarterly_Report_*.html" % T))
     out.append(_row("FACTS (ตัวเลขกลาง S5)", R / ("%s-FACTS.md" % T)))
+    cipa = T in __import__("leading_cipa").SEGMENT     # CIPA rows only for stocks it leads (UTP: none, 28 Nov 2569)
     for label, pat in (("ใบรายการแหล่งข้อมูล (ledger)", "sources_used_%s.md"), ("ผล preflight", "preflight_%s.md"),
-                       ("ตัวชี้นำ CIPA (Tier 3)", T + "_leading_%s.md")):
+                       ("ตัวชี้นำ CIPA (Tier 3)", T + "_leading_%s.md"))[:3 if cipa else 2]:
         if q:
             out.append(_row(label + " " + q, R / (pat % q)))
         else:
@@ -101,7 +102,9 @@ def rows(ticker, mode, report_stem, tearsheet_name=None, quarter=None, cipa_path
         out.append(_pick("narrative json (publish ล่าสุด)", R, "%s_deepdive_narrative_*.json" % T))
     out.append(_row("thesis.md (lake, เจ้าของอนุมัติ)", L / "references" / "thesis.md"))
     out.append(_row("kill criteria json (เกณฑ์ที่ thesis_kpi.py อ่าน)", Path(criteria) if criteria else R / ("%s_kill_criteria.json" % T)))
-    if cipa_path and mode != "quarterly":
+    if not cipa:
+        pass
+    elif cipa_path and mode != "quarterly":
         out.append(_row("กราฟ CIPA ล่าสุดใน lake (Tier 3)", cipa_path, note="Mode 1 ไม่ได้ฝังกราฟนี้"))
     elif cipa_path:
         out.append(_row("กราฟ CIPA ที่ใช้ (Tier 3)", cipa_path))

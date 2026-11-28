@@ -59,11 +59,24 @@ class UtpLake(unittest.TestCase):
 
     def test_operating_profit_parts(self):          # fire loss FY-2565 + unlabelled other-income subtotal (fire compensation)
         g = lambda k, p: (self.f.get("C|%s|%s" % (k, p)) or {}).get("v")
-        self.assertAlmostEqual(g("other_exp", "2022Q4"), -167.547337, places=5)
+        self.assertAlmostEqual(g("fire_loss", "2022Q4"), -167.547337, places=5)
+        self.assertAlmostEqual(g("fire_loss", "FY2023"), 0.0, places=5)                # comparative-only row
+        self.assertIsNone(g("other_exp", "FY2022"))                                    # fire is not 'other expenses'
+        self.assertAlmostEqual(g("fire_comp", "2023Q3"), 80.5508499, places=5)        # Q3-2566 L91, under 'รายได้อื่น'
+        self.assertAlmostEqual(g("fire_comp", "FY2023"), 80.5508499, places=5)
         self.assertAlmostEqual(g("other_income", "FY2023"), 89.1752542, places=5)    # FY-2566 L86 subtotal
         for p in ("2022Q4", "2023Q3", "FY2022", "FY2023", "FY2025", "2026Q3"):
-            m = sum(g(k, p) or 0 for k in ("rev_sales", "cogs", "other_income", "other_exp", "selling", "admin"))
+            m = sum(g(k, p) or 0 for k in ("rev_sales", "cogs", "other_income", "other_exp", "fire_loss", "selling", "admin"))
             self.assertAlmostEqual(m, g("op_profit", p), places=2, msg=p)
+
+    def test_core_profit_excludes_fire(self):        # owner 27 Nov 2569: fire loss / compensation out of core
+        g = lambda k, p: (self.f.get("C|%s|%s" % (k, p)) or {}).get("v")
+        for p in ("FY2022", "FY2023", "2022Q4", "2023Q3"):
+            etr = -g("tax", p) / g("pbt", p) if g("pbt", p) > 0 else 0.0
+            want = g("np", p) - (g("fx_core_pl", p) + g("fire_core_pl", p)) * (1 - etr)
+            self.assertAlmostEqual(g("core_np", p), want, places=5, msg=p)
+        self.assertAlmostEqual(g("fire_core_pl", "FY2022"), -167.547337, places=5)
+        self.assertIsNone(g("fire_core_pl", "FY2025"))
 
     def test_single_segment_and_renamed_nature_note(self):
         self.assertIn("_FS_", self.out.get("single_segment", ""))         # 'ดำเนินกิจการในส่วนงานเดียว'

@@ -601,7 +601,8 @@ def write(p, nar, outdir, problems=(), version=None):
     md = build_md(p, nar, list(problems))
     html = R.md_to_html(md, "%s Deep-Dive %s" % (p["ticker"], short(p["fys"][-1])))
     blocks, css, ts = tearsheet_blocks(p)
-    md, html = TS.swap(md, html, blocks, TS_MD, css)
+    ptr = dict(TS_MD, **({"seg": ts["parts"]["seg_md"]} if ts and ts["parts"].get("seg_md") else {}))
+    md, html = TS.swap(md, html, blocks, ptr, css)
     tp = TS.next_path(Path(outdir), p["ticker"], ts["quarter"]) if ts else None
     T = p["ticker"]
     cipa = RFILES.lake_cipa_newest() if RFILES.newest(Path(JS["reports_root"]) / T, "%s_leading_Q?-25??.md" % T) else None

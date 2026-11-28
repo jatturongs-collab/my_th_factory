@@ -22,7 +22,7 @@ Rules
   - Original filing (current column) beats a comparative; a different comparative value is flagged RESTATED?.
   - Quarter flows: 3M as filed; otherwise derived (Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = FY - 9M), src says so.
   - Single-entity companies (TMW: company-only statements) are written as entity C (owner 26 Nov 2569).
-  - core_np = np - FX gain x (1 - ETR): MD&A FX level when stated (mda_fx.py), else cash-flow unrealised FX (owner 26 Nov 2569).
+  - core_np = np - (FX gain + fire items) x (1 - ETR): MD&A FX level when stated (mda_fx.py), else cash-flow unrealised FX (owner 26 Nov 2569).
 Output schema = extract_financials.py ("C|<key>|<period>": {v, src}), plus "fiscal" and "tieout".
 """
 import argparse, json, re, sys
@@ -53,8 +53,11 @@ LABELS = {
         ("selling", [r"ค่าใช้จ่ายในการขาย", r"(ต้นทุน|ค่าใช้จ่าย)ในการจัดจำหน่าย", r"selling (and distribution )?expenses?", r"distribution costs?"]),
         ("admin", [r"ค่าใช้จ่ายในการบริหาร", r"administrative expenses?"]),
         ("fx_gl", [r"(กำไร|ขาดทุน|\(กำไร\)|กำไร\s*\(ขาดทุน\)).*อัตราแลกเปลี่ยน", r"(gains?|loss(es)?).*exchange"]),
-        ("other_exp", [r"ค่าใช้จ่ายอื่น", r"other expenses?",
-                       r"ผลเสียหายจาก(ไฟไหม้|เพลิงไหม้)"]),       # UTP FY-2565 fire loss: inside operating profit (L28)
+        ("other_exp", [r"ค่าใช้จ่ายอื่น", r"other expenses?"]),
+        # UTP fire: loss FY-2565 inside operating profit, insurance compensation FY-2566 a sub-item of 'รายได้อื่น'
+        # (still inside its unlabelled subtotal) - own keys so the workbook shows them as one row apart (L28)
+        ("fire_loss", [r"ผลเสียหายจาก(ไฟไหม้|เพลิงไหม้)"]),
+        ("fire_comp", [r"เงินชดเชยความเสียหายจาก(ไฟไหม้|เพลิงไหม้)"]),
         ("total_exp", [r"รวมค่าใช้จ่าย", r"total expenses?"]),
         ("op_profit", [r"กำไร(ขาดทุน)?\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"(profit|income) from operat", r"operating profit"]),
         ("fin_cost", [r"ต้นทุนทางการเงิน", r"finance costs?"]),
@@ -111,7 +114,7 @@ LABELS = {
 COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for st, rows in LABELS.items()}
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
-ZERO_IF_ABSENT = {"other_exp"}      # one-off rows that appear only in the period they happen (L28)
+ZERO_IF_ABSENT = {"other_exp", "fire_loss", "fire_comp"}      # one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
          ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
@@ -281,7 +284,7 @@ class Extractor:
             if blk["st"] == "IS":
                 if key == "other_income":
                     blk["oi_open"] = vals == []
-                elif key not in (None, "rev_sales"):
+                elif key not in (None, "rev_sales", "fire_comp"):   # compensation = a sub-item under the heading
                     blk["oi_open"] = False
             if key is None and pending and vals:
                 key = match(blk["st"], pending + " " + first)
@@ -371,7 +374,7 @@ class Extractor:
                 etr = -tax["v"] / pbt["v"]
             else:
                 etr = 0.0
-                self.flags.append("CORE %s: PBT <= 0, FX taken without tax effect" % p)
+                self.flags.append("CORE %s: PBT <= 0, FX / fire taken without tax effect" % p)
             fx_src = fx["src"] if fx else "no unrealised FX line in the cash flow (= 0)"
             if fx is not None or cfo is not None:
                 self.facts["%s|fx_unreal_pl|%s" % (e, p)] = {"v": fx_pl, "rank": 2, "src": "derived: -cf_fx_unreal (%s)" % fx_src}
@@ -380,10 +383,16 @@ class Extractor:
             else:
                 used, how = fx_pl, "cash-flow unrealised FX (no MD&A level for this period): " + fx_src
             self.facts["%s|fx_core_pl|%s" % (e, p)] = {"v": used, "rank": 2, "src": "derived: " + how}
+            # fire loss (-) / insurance compensation (+) is a one-off: out of core profit too, same ETR (owner 27 Nov 2569)
+            fl, fc = g("fire_loss"), g("fire_comp")
+            fire = (fl["v"] if fl else 0.0) + (fc["v"] if fc else 0.0)
+            if fl or fc:
+                self.facts["%s|fire_core_pl|%s" % (e, p)] = {"v": fire, "rank": 2, "src": "derived: fire_loss + fire_comp (%s)" % (
+                    "; ".join(x["src"] for x in (fl, fc) if x))}
             self.facts["%s|core_np|%s" % (e, p)] = {
-                "v": v["v"] - used * (1 - etr), "rank": 2,
-                "src": "derived: np - fx_core_pl x (1 - ETR %.4f); ETR = -tax/pbt; FX from %s" % (
-                    etr, "MD&A" if mda is not None else "cash flow (unrealised only)")}
+                "v": v["v"] - (used + fire) * (1 - etr), "rank": 2,
+                "src": "derived: np - (fx_core_pl%s) x (1 - ETR %.4f); ETR = -tax/pbt; FX from %s" % (
+                    " + fire_core_pl" if fire else "", etr, "MD&A" if mda is not None else "cash flow (unrealised only)")}
 
     def core_fx_mixed(self):
         """flag fiscal years whose quarters and year-to-date use different FX sources (MD&A vs cash flow):
@@ -419,7 +428,7 @@ class Extractor:
         checks = [("assets = liabilities + equity", "total_assets", ("total_liab", "total_equity")),
                   ("L&E total", "total_le", ("total_liab", "total_equity")),
                   ("revenue lines = total revenue", "total_rev", ("rev_sales", "other_income", "fin_inc")),
-                  ("cost lines = total expenses", "total_exp", ("cogs", "selling", "admin", "other_exp", "fx_gl_exp")),
+                  ("cost lines = total expenses", "total_exp", ("cogs", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp")),
                   ("PBT + tax = NP", "np", ("pbt", "tax")),
                   ("current + non-current assets", "total_assets", ("total_ca", "total_nca")),
                   ("current + non-current liabilities", "total_liab", ("total_cl", "total_ncl"))]

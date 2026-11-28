@@ -46,7 +46,7 @@ HEAD = [
     ("etr", "อัตราภาษีที่แท้จริง (ETR)", "pct", None, False),
     ("np", "กำไรสุทธิ", "amt", "np", False),
     ("fx", "FX ที่ตัดออก ก่อนภาษี (MD&A เมื่อมี / งบกระแสเงินสด)", "amt", "fx_core_pl", False),
-    ("core_np", "กำไรปกติ (NP − FX หลังภาษี)", "amt", "core_np", False),
+    ("core_np", "กำไรปกติ (NP − FX − เพลิงไหม้ หลังภาษี)", "amt", "core_np", False),
     ("core_np_m", "อัตรากำไรปกติ", "pct", None, False),
     ("eps", "กำไรต่อหุ้น (บาท)", "amt", "eps", False),
 ]
@@ -252,7 +252,8 @@ def build(ticker, quarter, sdir=None, fetch=False):
     integ = integrity(fin, P, qt)
     for f_ in src.get("flags") or []:
         flag(integ, "OPPDAY", "warn", f_)
-    if fetch:                                        # every data run asks the bot for a newer CIPA month (owner 27 Nov 2569)
+    pk["uses_cipa"] = uses_cipa(ticker)
+    if fetch and pk["uses_cipa"]:                    # every data run asks the bot for a newer CIPA month (owner 27 Nov 2569)
         res = cipa_fetch()
         pk["cipa_fetch"] = res
         if res["status"] == "error":
@@ -261,12 +262,15 @@ def build(ticker, quarter, sdir=None, fetch=False):
             flag(integ, "CIPA_UPDATED", "warn", "bot ดึง CIPA เดือนใหม่แล้ว (%s) — รัน leading_cipa.py %s ใหม่ก่อน render "
                                                  "เพื่อให้ §7 ใช้ข้อมูลล่าสุด" % (", ".join(res["new"]), ticker))
     pk["leading"] = leading(ticker, qt["period"])
-    pk["cipa_chart"] = cipa_chart()
-    if pk["cipa_chart"] is None:
+    pk["cipa_chart"] = cipa_chart() if pk["uses_cipa"] else None
+    if not pk["uses_cipa"]:
+        flag(integ, "LEADING_NONE", "warn", "%s: CIPA ไม่เกี่ยวกับธุรกิจนี้ (leading_cipa.SEGMENT ไม่มี %s) — เจ้าของยังไม่เลือกตัวชี้นำ"
+             % (ticker, ticker))
+    elif pk["cipa_chart"] is None:
         flag(integ, "CIPA_CHART_MISSING", "warn", "ไม่มีไฟล์ *_CIPA_dsc-chart.pdf ใน %s" % CIPA_DIR)
     elif pk["cipa_chart"]["stale"]:
         flag(integ, "CIPA_STALE", "warn", pk["cipa_chart"]["stale"])
-    if pk["leading"] is None:
+    if pk["leading"] is None and pk["uses_cipa"]:
         flag(integ, "LEADING_MISSING", "warn", "ไม่มีผลตัวชี้นำ (leading_cipa.py %s) ของ %s" % (ticker, qt["period"]))
     pk["thesis"] = Q.thesis_section(ticker, Path(src["lake"]), integ)
     # kill criteria computed by script over every quarter the rule needs (memory.md L22); None = no criterion file
@@ -445,7 +449,11 @@ def build_md(pk, nar):
             L.append("- %s: %s — ผู้บริหารกล่าว (Tier 2)" % (lab, _it(it)))
     # §7
     ld = pk.get("leading")
-    L += ["", "## 7. ตัวชี้นำ (CIPA, Tier 3) และ watchlist", ""]
+    if pk.get("uses_cipa", True):
+        L += ["", "## 7. ตัวชี้นำ (CIPA, Tier 3) และ watchlist", ""]
+    else:                                            # UTP 28 Nov 2569: camera statistics are not a paper maker's indicator
+        L += ["", "## 7. ตัวชี้นำ และ watchlist", "",
+              "ตัวชี้นำ: เจ้าของยังไม่เลือก — CIPA (ยอดส่งออกกล้อง) ใช้กับหุ้นที่ทำชิ้นส่วนกล้องเท่านั้น ไม่เกี่ยวกับธุรกิจนี้", ""]
     cs = pk.get("cipa_chart")
     if cs:
         L += ["**กราฟ CIPA ล่าสุดใน lake:** `%s` (ข้อมูลถึง %s, Tier 3) · หน้า 1 อยู่ในไฟล์ .html ฉบับเดียวกัน" % (cs["file"], cs["month_th"]), ""]
@@ -491,6 +499,11 @@ TS_MD = {"summary": "*(ตาราง \"สรุปผลประกอบก
          "inv": "*(กราฟ INVENTORY vs ลูกหนี้การค้า / DIO จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "cipa": ""}
 CIPA_DIR = __import__("leading_cipa").CIPA_CSV.parent     # one path for the CIPA folder (leading_cipa.py)
+
+
+def uses_cipa(ticker):
+    """CIPA leads only the segments listed in leading_cipa.SEGMENT (TMW magnesium = camera bodies); other stocks: none"""
+    return ticker.upper() in __import__("leading_cipa").SEGMENT
 CIPA_LAG_MONTHS = 2          # CIPA posts month M around the end of M+1: older than today - 2 months = stale
 
 
@@ -563,7 +576,8 @@ def finish(md, html, pk, parts=None, css=None):
                               % (cs["month"], cipa_png(cs["path"]), cs["month_th"], cs["file"]))
         except Exception as e:                     # unreadable pdf: say so in the report, never hide it
             blocks["cipa"] = "<p><b>[FLAG: CIPA_CHART]</b> เปิด %s ไม่ได้: %s</p>" % (cs["file"], e)
-    return TS.swap(md, html, blocks, TS_MD, css)
+    ptr = dict(TS_MD, **({"seg": parts["seg_md"]} if parts.get("seg_md") else {}))   # single segment: note, not a chart pointer
+    return TS.swap(md, html, blocks, ptr, css)
 
 
 def check_extra(pk, nar):

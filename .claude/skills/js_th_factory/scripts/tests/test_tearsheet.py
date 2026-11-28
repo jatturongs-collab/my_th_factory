@@ -55,6 +55,23 @@ class TMW(unittest.TestCase):
         self.assertIn("Backlog (Oppday, Tier 2)", gaps)
         self.assertNotIn("มูลค่าเหมาะสม", page.replace("ไม่มีมูลค่าเหมาะสม", ""))
 
+    def test_single_segment_note_not_charts(self):     # owner 28 Nov 2569: UTP has one segment
+        f = TS.WORK / "UTP" / "report" / "UTP_financials.json"
+        if not f.exists():
+            self.skipTest("no UTP financials")
+        ts = TS.for_stock(str(TS.WORK / "UTP"), "UTP", "Q4-2568")
+        pt = ts["parts"]
+        self.assertEqual(pt["seg_gp"], "")
+        self.assertIn("ส่วนงานเดียว", pt["seg_rev"])
+        self.assertNotIn("<svg", pt["seg_rev"])
+        self.assertIn("ส่วนงานเดียว", pt["seg_md"])
+        self.assertNotIn("REVENUE BY SEGMENT (ล้านบาท)", ts["page"])
+
+    def test_tmw_keeps_segment_charts(self):
+        pt = TS.for_stock(str(TS.WORK / "TMW"), "TMW", "Q2-2569")["parts"]
+        self.assertIn("<svg", pt["seg_rev"])
+        self.assertNotIn("seg_md", pt)
+
     def test_q4_dividend_window_ends_at_that_year(self):
         """annual report tearsheet (Q4): EPS/DPS run to the closed year and the DPS sits on the newest FY, not a year early"""
         asm = {"market": {"dps_last_fy": 4.07, "dps_note": "FY2568"}}

@@ -79,3 +79,15 @@ class Rows(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoCipaForOtherStocks(unittest.TestCase):           # owner 28 Nov 2569: UTP (paper) has no CIPA rows
+    def test_utp_rows_have_no_cipa(self):
+        import report_files as RF
+        labels = " ".join(r[0] if isinstance(r, (list, tuple)) else str(r) for r in RF.rows("UTP", "quarterly", "UTP_x", quarter="Q3-2569"))
+        self.assertNotIn("CIPA", labels)
+
+    def test_quarterly_uses_cipa_only_for_tmw(self):
+        import quarterly_factory as QF
+        self.assertTrue(QF.uses_cipa("TMW"))
+        self.assertFalse(QF.uses_cipa("UTP"))

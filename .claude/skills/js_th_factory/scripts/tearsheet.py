@@ -705,6 +705,7 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
 
     body = []
     seg_keys = sorted(segs)
+    no_seg = bool(fin.get("single_segment")) or not seg_keys    # one segment = no split by product to chart
 
     def share_series(pers):
         """one labelled line per segment: segment GP ÷ total segment GP (owner 27 Nov 2569)"""
@@ -727,6 +728,15 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     parts["annual"] = "\n".join(panel(title, C(ss, ann, xa)) for title, ss in s6)
     parts["div"] = panel("DIVIDEND: EPS vs DPS / PAYOUT", C(s7a, fy5, [disp(k).replace(" (", "\n(") for k in fy5], lfmt=f_eps),
                          note="DPS: %s" % (mk.get("dps_note") or "N/A"))
+    if no_seg:
+        # single-segment company (UTP: 'ดำเนินกิจการในส่วนงานเดียว'): segment charts do not apply - one note, no empty
+        # panels (owner 28 Nov 2569); the report md gets the same note instead of the chart pointer
+        why = ("บริษัทรายงานส่วนงานเดียว (%s)" % fin["single_segment"]) if fin.get("single_segment") else "ไม่มีหมายเหตุส่วนงานใน financials.json"
+        note = ("ไม่แสดงกราฟ REVENUE BY SEGMENT และ GP%% BY SEGMENT: %s — หมายเหตุส่วนงานไม่แยกรายได้หรือกำไรขั้นต้น"
+                "ตามสินค้า จึงไม่มีข้อมูลที่ใช้ได้" % why)
+        parts["seg_rev"] = panel("ส่วนงาน: ไม่เกี่ยวข้อง", '<div class="nab">%s</div>' % esc(note), span=2)
+        parts["seg_gp"] = ""
+        parts["seg_md"] = "*(หมายเหตุ: %s)*" % note
     meta["parts"] = parts
     body.append('<div class="hd"><div class="tk">%s</div><div class="hx"><div class="h1">%s</div><div class="h2">%s</div></div></div>'
                 % (esc(ticker), esc(head_sub), esc(head_meta)))
@@ -742,8 +752,9 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     body.append('</div><div class="sec">อัตรากำไรและประสิทธิภาพ</div><div class="g">')
     body.append(panel("%GPM / %SG&A / %NPM", C(s4a, q16, xq, w=752, lfmt=lambda v: f_pct(v, 0)), span=2))
     body.append(panel("OPERATING PROFIT / %OPM", C(s4b, q16, xq, w=752), span=2))
-    body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้</div><div class="g">')
-    body += [parts["seg_rev"], parts["seg_gp"], parts["inv"]]
+    body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: %s</div><div class="g">'
+                % ("ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้" if not no_seg else "สินค้าคงเหลือ/ลูกหนี้ (ส่วนงานเดียว)"))
+    body += [x for x in (parts["seg_rev"], parts["seg_gp"], parts["inv"]) if x]
     body.append('</div><div class="sec">ภาพรายปี — 3 ปีบัญชีล่าสุด + YTD</div><div class="g">')
     body.append(parts["annual"])
     body.append('</div><div class="sec">ปันผล ฤดูกาล ต้นทุนการเงินและภาษี</div><div class="g">')
