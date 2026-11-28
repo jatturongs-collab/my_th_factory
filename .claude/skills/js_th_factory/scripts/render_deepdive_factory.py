@@ -38,7 +38,7 @@ RE_LINEREF = re.compile(r"\bL\d+(?:\s*[–-]\s*L?\d+)?")
 PCT = {"gpm", "sga_pct", "ebit_m", "npm", "ebitda_m", "roe", "roa", "roic", "payout_cash", "share", "gpm_chg", "gp_share",
        "rev_g", "gp_g", "pbt_g", "sga_g", "incr_gpm", "cagr", "cagr3", "gpm_trend_3y", "da_minus_rev_cagr3",
        "corenp_minus_rev_cagr3", "ytd_gpm_chg", "div_yield", "change"}
-SKIP_PACK = ("sources", "roots", "analyst_notes", "papers", "sector", "generated", "stock_dir", "raw_candidates",
+SKIP_PACK = ("sources", "roots", "analyst_notes", "papers", "sector", "sector_data", "generated", "stock_dir", "raw_candidates",
              "watch_candidates", "cap_candidates", "target_candidates")
 TEXT_SKIP = ("src", "second_src", "primary_src", "external", "who", "tier")
 
@@ -77,6 +77,11 @@ def pack_numbers(p):
     for c in (p.get("scorecard") or {}).get("components") or []:
         if c.get("value") is not None:
             add(pcts, c["value"] * 100)
+    sd = p.get("sector_data") or {}                       # sector_paper.py: amounts raw, percentages already in percent
+    for x in sd.get("amts") or []:
+        add(amounts, x)
+    for x in (sd.get("nums") or {}).get("values") or []:
+        add(pcts, x * 100)
     return amounts, pcts
 
 
@@ -334,6 +339,24 @@ def legend(out, p, cols):
     out.append("<sub>ช่วงเดือน (memory.md L17): %s</sub>" % "; ".join(p["labels"][c] for c in cols if c in p["labels"]))
 
 
+SECTOR_TITLE = {"p1": "ความต้องการกล่องและแผ่นลูกฟูก (leading indicator)", "p2": "ราคานำเข้าวัตถุดิบและกระดาษ",
+                "p4": "อัตราการใช้กำลังการผลิตของอุตสาหกรรม", "p5": "ใครส่งกระดาษและกล่องเข้าไทย"}
+
+
+def sector_block(out, p, key, head=False):
+    """sector_paper.py tables (MOC + OIE, Tier 3, fiscal years) for one priority; nothing for stocks it does not cover"""
+    sd = p.get("sector_data")
+    if not sd:
+        return False
+    out += ["", "### ข้อมูลอุตสาหกรรม: %s (MOC + OIE, Tier 3 — เบาะแส ไม่ใช่ตัวเลขของบริษัท)" % SECTOR_TITLE[key], ""]
+    if head:
+        out += sd["head"] + [""]
+    out += sd["parts"][key]
+    if head and sd.get("file"):
+        out += ["", "รายไตรมาสและไฟล์ที่ใช้: `%s`" % sd["file"]]
+    return True
+
+
 def auto_narrative(p):
     top = next((r for r in p["segments"] if r["id"] == p.get("top_segment")), None)
     fy = p["fys"][-1]
@@ -425,7 +448,7 @@ def build_md(p, nar, problems=()):
         w("")
         table(o, ["ไตรมาส", "ส่วนงาน YoY", "CIPA YoY"],
               [[full(p, x["q"]), "%+.1f%%" % x["seg_yoy"], "%+.1f%%" % x["cipa_yoy"]] for x in ld.get("pairs") or []])
-    else:
+    elif not sector_block(o, p, "p1", head=True):
         w("_ยังไม่มีไฟล์ leading indicator (`leading_cipa.py %s`)_" % t)
     w("")
     bullets(o, pe.get("leading"))
@@ -440,6 +463,7 @@ def build_md(p, nar, problems=()):
     rows += [["GPM รวม"] + [pc(L[c].get("gpm")) for c in fys], ["DIO (วัน)"] + [n2(L[c].get("dio"), 0) for c in fys]]
     table(o, ["ล้านบาท (% ต่อรายได้)"] + [short(c) for c in fys], rows)
     legend(o, p, fys)
+    sector_block(o, p, "p2")
     w("")
     w(TS.MARK % "inv")
     w("")
@@ -474,6 +498,7 @@ def build_md(p, nar, problems=()):
         table(o, ["โรงงาน / สายการผลิต", "สินค้า", "กำลังการผลิต", "อัตราการใช้", "หมายเหตุ", "แหล่ง"],
               [[r.get("plant", ""), r.get("product", ""), r.get("capacity", "ไม่เปิดเผย"), r.get("utilization", "ไม่เปิดเผย"),
                 r.get("note", ""), "`%s`" % r.get("src", "")] for r in cap["rows"] if isinstance(r, dict)], align=["l"] * 6)
+    sector_block(o, p, "p4")
     w("")
     bullets(o, cap.get("notes"), "ยังไม่มีบทวิเคราะห์")
 
@@ -481,6 +506,7 @@ def build_md(p, nar, problems=()):
     w("\n## 5. คู่แข่ง คู่ค้า และสินค้าทดแทน")
     if not p.get("peers_chosen"):
         w("_%s_" % (p.get("peers_note") or "ไม่มี peer ที่เจ้าของเลือก"))
+    sector_block(o, p, "p5")
     mk = nar.get("market") or {}
     mk = mk if isinstance(mk, dict) else {"notes": mk}
     for k, lab in (("customers", "ลูกค้า / คู่ค้า"), ("competitors", "คู่แข่ง"), ("substitutes", "สินค้าทดแทน"), ("notes", "อื่น ๆ")):
@@ -606,7 +632,8 @@ def write(p, nar, outdir, problems=(), version=None):
     tp = TS.next_path(Path(outdir), p["ticker"], ts["quarter"]) if ts else None
     T = p["ticker"]
     cipa = RFILES.lake_cipa_newest() if RFILES.newest(Path(JS["reports_root"]) / T, "%s_leading_Q?-25??.md" % T) else None
-    md, html = RFILES.fill(md, html, RFILES.rows(T, "annual", "%s-v%d" % (s, v), tp.name if tp else None, cipa_path=cipa))
+    md, html = RFILES.fill(md, html, RFILES.rows(T, "annual", "%s-v%d" % (s, v), tp.name if tp else None, cipa_path=cipa,
+                                                 sector=p.get("sector_data")))
     open(md_p, "w", encoding="utf-8").write(md)
     open(html_p, "w", encoding="utf-8").write(html)
     if ts:                                           # the one-page tearsheet of the same fiscal year, beside the report

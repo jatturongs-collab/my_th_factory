@@ -145,14 +145,15 @@ def sectors(asm, lake=None):
     base = Path(lake or lake_dir()) / "etc" / "sectors"
     for e in names:
         n, role, note = (e, "main", "") if isinstance(e, str) else (e.get("name"), e.get("role", "main"), e.get("note", ""))
+        skip = set(() if isinstance(e, str) else e.get("exclude") or [])     # sub-folders the owner keeps out (UTP: utp)
         d = base / n
         if not d.is_dir():
             out["folders"].append({"name": n, "role": role, "note": note, "path": str(d), "missing": True, "cards": [], "files": 0})
             continue
-        files = [f for f in d.rglob("*") if f.is_file()]
+        files = [f for f in d.rglob("*") if f.is_file() and not skip & set(f.relative_to(d).parts[:-1])]
         cards = sorted(str(f) for f in files if f.name.endswith(".card.md"))
         out["folders"].append({"name": n, "role": role, "note": note, "path": str(d), "missing": False, "cards": cards,
-                               "files": len(files)})
+                               "files": len(files), "exclude": sorted(skip)})
     out["chosen"] = [f["name"] for f in out["folders"]]
     return out
 
@@ -416,6 +417,8 @@ def build_pack(sdir, ticker, root=None):
         "lifecycle": lifecycle, "lifecycle_pop": lifecycle_pop,
         "scorecard": {"score": None, "pending": NO_SCORE, "components": comp},
         "top_segment": top, "leading": leading(sdir, ticker, q_last), "phase_lens": asm.get("phase_lens"),
+        # paper-packaging industry data (MOC + OIE, Tier 3) for sector_paper.STOCKS (owner 29 Nov 2569: UTP) - None otherwise
+        "sector_data": __import__("sector_paper").for_report(ticker, fin, fiscal.from_key(q_last), "FY"),
         "peers_note": asm.get("peers_note"),
         "raw_candidates": D.candidates(sdir, raw_rx(asm.get("raw_materials")), 30, files=candidate_files(sdir),
                                        good=CAP_GOOD, bad=CAP_BAD),
@@ -549,6 +552,8 @@ def digest(p):
         w("    nowcast %s: %s" % (nc.get("quarter") or "-", "; ".join(
             "%s %+.1f%% (%s)" % (x["name"], x["yoy"], ",".join(x.get("months") or [])) for x in got) or "ยังไม่มีเดือนของ CIPA ที่ประกาศแล้ว"))
         w("    scenarios of leading_cipa.py are DEFAULT assumptions - the owner sets them; not copied here")
+    elif p.get("sector_data"):
+        w("  LEADING: อุตสาหกรรม MOC + OIE (Tier 3, sector_paper.py) แทน CIPA — ดู SECTOR DATA ด้านล่าง")
     else:
         w("  LEADING: ไม่มี %s_leading_%s.json — run leading_cipa.py %s (ต้องมีก่อนเขียน priority 1)" % (t, ld.get("quarter"), t))
     for f in sec.get("folders") or []:
@@ -559,6 +564,17 @@ def digest(p):
             w("    CARD %s" % c)
     if not sec.get("folders"):
         w("  SECTOR: ยังไม่เลือกโฟลเดอร์ใน etc\\sectors (assumptions `sectors`, รอเจ้าของ)")
+    sd = p.get("sector_data")
+    if sd:                                           # the tables the report prints in §1/§2/§4/§5 (script-computed)
+        w("  SECTOR DATA (MOC + OIE, Tier 3 lead, never a company figure) -> %s" % sd["file"])
+        for x in sd["head"][1:]:
+            w("    " + x)
+        for k, lab in (("p1", "priority 1 demand"), ("p2", "priority 2 import prices"), ("p4", "priority 4 cap util"),
+                       ("p5", "priority 5 imports by country")):
+            w("    [%s]" % lab)
+            for x in sd["parts"][k]:
+                if x.strip():
+                    w("    " + x)
 
     # ---- priority 2: raw materials
     w("\nPRIORITY 2 — ต้นทุนวัตถุดิบ (ความผันผวนกระทบ GPM):")

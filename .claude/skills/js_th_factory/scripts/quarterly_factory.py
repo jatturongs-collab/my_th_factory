@@ -263,7 +263,16 @@ def build(ticker, quarter, sdir=None, fetch=False):
                                                  "เพื่อให้ §7 ใช้ข้อมูลล่าสุด" % (", ".join(res["new"]), ticker))
     pk["leading"] = leading(ticker, qt["period"])
     pk["cipa_chart"] = cipa_chart() if pk["uses_cipa"] else None
-    if not pk["uses_cipa"]:
+    # paper-packaging industry data (MOC + OIE, Tier 3) for the stocks sector_paper.STOCKS lists (owner 29 Nov 2569: UTP)
+    import sector_paper as SP
+    pk["sector"] = SP.for_report(ticker, fin, qt["period"], "Q")
+    for x in (pk["sector"] or {}).get("stale") or []:
+        flag(integ, x["code"], "warn", x["text"])
+    for m in (pk["sector"] or {}).get("missing") or []:
+        flag(integ, "SECTOR_MISSING", "warn", "ไม่มีไฟล์ %s ใน %s" % (m, pk["sector"]["folder"]))
+    if pk["sector"]:
+        pass                                         # the leading indicator is the industry data, not CIPA
+    elif not pk["uses_cipa"]:
         flag(integ, "LEADING_NONE", "warn", "%s: CIPA ไม่เกี่ยวกับธุรกิจนี้ (leading_cipa.SEGMENT ไม่มี %s) — เจ้าของยังไม่เลือกตัวชี้นำ"
              % (ticker, ticker))
     elif pk["cipa_chart"] is None:
@@ -330,6 +339,11 @@ def digest(pk):
         L.append("KPI %s [%s] %s" % (c["id"], c["status"], c["now"][:160]))
     for x in pk["integrity"]:
         L.append("INTEGRITY [%s] %s: %s" % (x["level"], x["code"], x["text"][:160]))
+    sc = pk.get("sector")
+    if sc:                                           # the same tables the report prints in §7 (script-computed, Tier 3)
+        L.append("SECTOR (MOC + OIE, Tier 3 lead, never a company figure) -> %s" % sc["file"])
+        for k in ("p1", "p2", "p4", "p5"):
+            L += ["  " + x for x in sc["parts"][k] if x.strip()]
     L.append("external items: %s" % ", ".join(x["id"] for x in pk["external"]["items"]) or "none")
     return "\n".join(L)
 
@@ -355,9 +369,11 @@ def auto_narrative(pk):
 def build_md(pk, nar):
     T, Lb, auto = pk["ticker"], pk["labels"], nar.get("_auto")
     hd = {r["id"]: r for r in pk["headline"]}
-    L = ["# %s — รายงานไตรมาส %s" % (T, Lb["cur"]), "",
-         "งบเฉพาะกิจการ (บริษัทไม่มีบริษัทย่อย) · หน่วย ล้านบาท · ปีบัญชีสิ้นสุด 31 มี.ค. (ป้ายงวดของบริษัท + ช่วงเดือน) · "
-         "สร้าง %s จาก `%s_quarterly_data_%s.json` · ไม่ใช่คำแนะนำซื้อขาย — เจ้าของเป็นผู้ตัดสินใจ" % (pk["generated"][:16], T, pk["quarter"]["period"]), ""]
+    fye = fiscal.fy_window(T, fiscal.parse_period(pk["quarter"]["period"])[2])[1]
+    L = ["# %s — รายงานไตรมาส %s" % (T, Lb["cur"]), "",            # year-end from fiscal.py (UTP = 31 ธ.ค., TMW = 31 มี.ค.)
+         "งบเฉพาะกิจการ (บริษัทไม่มีบริษัทย่อย) · หน่วย ล้านบาท · ปีบัญชีสิ้นสุด %d %s (ป้ายงวดของบริษัท + ช่วงเดือน) · "
+         "สร้าง %s จาก `%s_quarterly_data_%s.json` · ไม่ใช่คำแนะนำซื้อขาย — เจ้าของเป็นผู้ตัดสินใจ"
+         % (fye.day, fiscal.TH_ABBR[fye.month - 1], pk["generated"][:16], T, pk["quarter"]["period"]), ""]
     if auto:
         L += ["> ⚙️ narrative อัตโนมัติ (placeholder) — ข้อความวิเคราะห์ยังไม่ได้เขียน", ""]
     # §1
@@ -449,7 +465,14 @@ def build_md(pk, nar):
             L.append("- %s: %s — ผู้บริหารกล่าว (Tier 2)" % (lab, _it(it)))
     # §7
     ld = pk.get("leading")
-    if pk.get("uses_cipa", True):
+    sc = pk.get("sector")
+    if sc:                                           # UTP: government industry data (sector_paper.py, owner 29 Nov 2569)
+        L += ["", "## 7. ตัวชี้นำอุตสาหกรรม (MOC + OIE, Tier 3) และ watchlist", ""] + sc["head"] + [""]
+        for k, lab in (("p1", "7a. ความต้องการกล่องและแผ่นลูกฟูก (leading indicator)"), ("p2", "7b. ราคานำเข้าวัตถุดิบและกระดาษ"),
+                       ("p4", "7c. อัตราการใช้กำลังการผลิต"), ("p5", "7d. ใครส่งกระดาษและกล่องเข้าไทย")):
+            L += ["### " + lab, ""] + sc["parts"][k] + [""]
+        L += ["รายละเอียดรายปีและไฟล์ที่ใช้: `%s`" % sc["file"], ""] if sc.get("file") else []
+    elif pk.get("uses_cipa", True):
         L += ["", "## 7. ตัวชี้นำ (CIPA, Tier 3) และ watchlist", ""]
     else:                                            # UTP 28 Nov 2569: camera statistics are not a paper maker's indicator
         L += ["", "## 7. ตัวชี้นำ และ watchlist", "",
@@ -489,7 +512,8 @@ def build_md(pk, nar):
     if not items:
         L += ["ไม่มีเอกสารภายนอกหลังสิ้นงวด", ""]
     L += __import__("report_files").section(9)      # §9 appendix: file list filled at render by report_files.fill()
-    L += ["---", "ป้ายแหล่ง: Tier 1 = งบ หมายเหตุ MD&A One Report · Tier 2 = Oppday / AGM / company visit · Tier 3 = CIPA, guru, ThaiVI, โบรกเกอร์ (เบาะแสเท่านั้น)"]
+    L += ["---", "ป้ายแหล่ง: Tier 1 = งบ หมายเหตุ MD&A One Report · Tier 2 = Oppday / AGM / company visit · Tier 3 = %s, guru, ThaiVI, โบรกเกอร์ (เบาะแสเท่านั้น)"
+          % ("MOC/OIE (ข้อมูลอุตสาหกรรม)" if pk.get("sector") else "CIPA")]
     return "\n".join(L) + "\n"
 
 

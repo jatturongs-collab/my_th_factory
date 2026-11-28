@@ -59,7 +59,7 @@ def _pick(label, folder, pattern, note=""):
 
 
 def rows(ticker, mode, report_stem, tearsheet_name=None, quarter=None, cipa_path=None,
-         reports=None, work=None, lake=None, criteria=None):
+         reports=None, work=None, lake=None, criteria=None, sector=None):
     """-> list of rows for the appendix.
     mode: 'annual' | 'quarterly'; report_stem = '<T>_DeepDive_Report_2568-v3' (no extension);
     tearsheet_name = the tearsheet written beside this report (None = not built);
@@ -110,6 +110,11 @@ def rows(ticker, mode, report_stem, tearsheet_name=None, quarter=None, cipa_path
         out.append(_row("กราฟ CIPA ที่ใช้ (Tier 3)", cipa_path))
     elif mode == "quarterly":
         out.append(_row("กราฟ CIPA ที่ใช้ (Tier 3)", None, note="ไม่มีไฟล์ *_CIPA_dsc-chart.pdf"))
+    if sector:                                         # sector_paper.for_report() result (UTP: MOC + OIE, owner 29 Nov 2569)
+        out.append(_row("ข้อมูลอุตสาหกรรม MOC + OIE (Tier 3, sector_paper.py)", Path(sector["file"]) if sector.get("file") else None,
+                        note="" if sector.get("file") else "sector_paper.py ไม่ได้เขียนไฟล์ (ไม่มีข้อมูลใน lake)"))
+        for name in (sector.get("files") or {}).values():
+            out.append(_row("ข้อมูลที่ sector_paper.py อ่าน (Tier 3)", Path(sector["folder"]) / name))
     return out
 
 

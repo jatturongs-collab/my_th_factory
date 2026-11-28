@@ -705,7 +705,7 @@ def cmd_render(a):
         import tearsheet as TS, report_files as RFILES   # §9 appendix (owner 27 Nov 2569): file list built by script
         tp = TS.next_path(out, T, per)
         md, html = RFILES.fill(md, html, RFILES.rows(T, "quarterly", "%s-v%d" % (stem, v), tp.name, quarter=per,
-                                                     cipa_path=(pk.get("cipa_chart") or {}).get("path")))
+                                                     cipa_path=(pk.get("cipa_chart") or {}).get("path"), sector=pk.get("sector")))
     mdp.write_text(md, encoding="utf-8")
     hp.write_text(html, encoding="utf-8")
     if ts:
