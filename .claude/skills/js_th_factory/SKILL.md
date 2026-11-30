@@ -27,16 +27,11 @@ Root rules: `D:\.AI\my_project\my_th_factory\AGENTS.md` (Thai replies, never inv
 - **Factory stocks (owner 27 Nov 2569): `references/factory_playbook.md` priorities 1-5** - (1) the product that contributes the
   most profit + its leading indicator (TMW: magnesium = camera bodies -> CIPA), (2) raw-material cost, (3) SG&A trend,
   (4) capacity / utilization, (5) competitors, customers, substitutes. No K. Pop phase thresholds: use the owner-chosen
-  guru view (TMW: ohm150). The hospital principles below are kept only for reference.
-- Owner's 3 principles (hospital): `references/analyst_playbook.md` §1c - (1) margin ladder, (2) read mix before volume, (3) SSO is also a funnel.
-- Revenue splits: factory = F1-F6 / C1-C4 in `references/factory_taxonomy.md`; hospital = D1-D7 in `references/hospital_taxonomy.md`, reading rules `analysis_rules.md` §3e, the stock's own lines (with lake file:line) in `references/revenue_presentation.md` - read its section before `mix_notes`.
-- K. Pop model: phases **Investment, Cost peak, Harvest, Late harvest, Saturation**; value on normal profit; downside
-  test = what is left if the thesis fails; upside = profit after operating leverage x fair P/E. CAPM / payout scenarios =
-  analyst overlay, labelled. Detail: `SKILL_legacy.md`, `references/deepdive_rules.md`.
+  guru view (TMW: ohm150).
+- Revenue splits: factory = F1-F6 / C1-C4 in `references/factory_taxonomy.md`.
 - **Charts (factory, owner 27 Nov 2569): `tearsheet.py` only.** Its panels (`meta["parts"]`: summary, seg_rev, seg_gp,
   inv, annual, div) are swapped into the report HTML at `⟦ts:<key>⟧` markers by `tearsheet.swap()`; the .md keeps a
-  one-line pointer. Never draw a factory chart anywhere else (the old `segment_history` A/B/C chart was removed;
-  `segment_history.py` keeps the fiscal-year table only). `deepdive_viz.py` is the hospital path.
+  one-line pointer. Never draw a factory chart anywhere else (`segment_history.py` keeps the fiscal-year table only).
 - A script computes every number; the AI writes reasons with `src`. `check` must end `RESULT: CLEAN`.
 - Checklist `owner` items (b5, p3, t2-t4, g1-g3) are never answered by the AI.
 
@@ -116,26 +111,14 @@ Never count "N quarters in a row" by hand - copy the script's Now into thesis.md
    hypotheses for the next 1-2 quarters. Run after each quarter's results AND when a new CIPA month lands (`data` flags
    `CIPA_UPDATED`); the owner
    copies the chosen hypothesis into thesis.md section 4 before results and scores it after. Never a table figure.
-Report sections (hospital): 1 sources + data-quality flags, 2 verdict + kill criteria, 3 P&L YoY/QoQ/YTD (+ seasonality note),
-4 mix + margin ladder, 5 operating leverage / cash / receivables / accrued SSO / capex commitments, 6 Oppday (Tier 2),
-7 watchlist, 8 after-quarter cross-check (CV Tier 2; broker / ThaiVI / guru Tier 3; no target prices). Tests: `python -X utf8 -m pytest -q tests/` from `scripts\`.
+Tests: `python -X utf8 -m pytest -q tests/` from `scripts\`. (Hospital report format kept in `SKILL_legacy.md`.)
 
-## S6 waves (one message, 3 writers in parallel, each writes once - no full rewrite)
+## S6 waves (factory: one message, 3 writers in parallel, each writes once - no full rewrite)
 Inputs for every writer, and nothing else: S2 digest (save it to `reports\<T>\digest.txt`), `<T>-FACTS.md`, `nlm_qa.md`,
-guru `DIGEST.md`s, `thesis.md`, `references/deepdive_narrative_schema.md`, the previous narrative (for style), and
-`assets/VIH_deepdive_narrative_example.json`. Writers must not open lake source files.
-
-| Lane | Keys -> `work\<T>\report\_lane_<X>.json` |
-|---|---|
-| A business & capacity | `sector_view`, `mix_notes`, `capacity`, `lifecycle`, `case_studies` |
-| B moat & road | `moats`, `team`, `peers_notes`, `management`, `guidance`, `roadmap`, `tailwinds`, `headwinds` |
-| C judgement | `pop_view` (one row per guru, `who`), `expectation`, `pivot`, `transformation`, `scorecard`, `pop_checklist` (doc items b1-b4, b6, c4, k3, t1: pass/fail/unsure + src - none left blank), `pending`, `conflicts`, `explanations` |
-| P parent (you, after A-C) | `headline`, `summary`, `verdict`, `external` |
+guru `DIGEST.md`s, `thesis.md`, `references/factory_narrative_schema.md`, the previous narrative (for style),
+`reports\<T>\nlm_brief.md` and `reports\<T>\<T>_leading_<Q>.md`. Writers must not open lake source files.
 
 Every number either appears in the digest/FACTS or carries `src`; computed figures say how. Unknown = say not disclosed.
-
-**Factory stocks (owner 27 Nov 2569)** - schema `references/factory_narrative_schema.md`, example in that file; inputs as above
-plus `reports\<T>\nlm_brief.md` and `reports\<T>\<T>_leading_<Q>.md`; no `assets/VIH_...` example, no K. Pop checklist:
 
 | Lane | Keys -> `work\<T>\report\_lane_<X>.json` |
 |---|---|
@@ -145,7 +128,7 @@ plus `reports\<T>\nlm_brief.md` and `reports\<T>\<T>_leading_<Q>.md`; no `assets
 | P parent (you, after A-C) | `headline`, `summary`, `verdict`, `external` |
 
 Every company period in text = label + month range on first use in an item (`FY2568 (เม.ย.68–มี.ค.69)`, L17); no fair value
-before `valuation.approved` (L20/L24); no K. Pop phase names outside `guru_view`; no `peers_notes` when `peers` = [].
+before `valuation.approved` (L20/L24); no `peers_notes` when `peers` = [].
 
 ## Files
 - New: `scripts/lake_adapter.py`, `intake_extras.py` (copy CV / guru files into the lake with standard names),

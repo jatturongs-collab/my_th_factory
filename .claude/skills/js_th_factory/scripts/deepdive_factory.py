@@ -440,10 +440,8 @@ def build_pack(sdir, ticker, root=None):
 
 def text_hits(sdir, rx, limit=25, files=None, prefer=None):
     """file:line hits WITHOUT the digit requirement of deepdive.candidates (customer / competitor names are words)"""
-    try:
-        from extract_mda import fold
-    except ImportError:
-        fold = lambda x: x
+    # Factory: no Thai diacritical folding (extract_mda is hospital-only); use regex as-is
+    fold = lambda x: x
     r = re.compile(fold(rx), re.I)
     hits = []
     for f in sorted(set(files or candidate_files(sdir))):

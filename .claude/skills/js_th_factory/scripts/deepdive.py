@@ -85,10 +85,8 @@ def candidates(sdir, patterns, limit=30, files=None, good=None, bad=None):
     passes its own; the defaults are the hospital ones)."""
     files = files or (glob.glob(os.path.join(sdir, "md", "raw", "*.md")) + glob.glob(os.path.join(sdir, "PDF", "*.txt")) +
                       glob.glob(os.path.join(sdir, "md", "*.md")) + glob.glob(os.path.join(sdir, "*.md")))
-    try:
-        from extract_mda import fold
-    except ImportError:
-        fold = lambda x: x
+    # No Thai diacritical folding (extract_mda is hospital-only); use regex as-is
+    fold = lambda x: x
     rx = re.compile(fold(patterns), re.I)
     hits = []
     for f in sorted(set(files)):

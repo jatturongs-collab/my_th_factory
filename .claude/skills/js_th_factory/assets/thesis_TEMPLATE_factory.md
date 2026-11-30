@@ -35,8 +35,17 @@ show it first; what today's multiples already assume (current multiples only unt
 | Indicator | Tier | Where to look | When | Now |
 |---|---|---|---|---|
 
-## 6. Open questions
+## 6. Management & Capital Allocation Analysis
+| Item | Finding | Source |
+|---|---|---|
+| Major shareholders (last filed) | | One Report |
+| Management depth / succession | | One Report / MD&A |
+| CapEx discipline (% of revenue) | | Cash flow statement |
+| Buyback / dividend policy | | Resolutions + statements |
+| Related-party transactions (key items) | | Notes to FS |
+
+## 7. Open questions
 - [ ] <question> · ดูที่: <source> · ดูเมื่อ: <period> · สถานะ: เปิด
 
-## 7. Change log
+## 8. Change log
 - <date>: <what changed and why>
