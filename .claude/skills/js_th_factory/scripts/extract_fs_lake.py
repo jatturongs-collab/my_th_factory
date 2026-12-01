@@ -135,6 +135,7 @@ LABELS = {
 COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for st, rows in LABELS.items()}
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
+CASH_PAYMENTS = {"capex_ppe", "capex_intang", "capex_mold", "div_paid", "div_nci"}   # YTD can only grow (L32)
 ZERO_IF_ABSENT = {"other_exp", "fire_loss", "fire_comp", "impairment"}      # one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
@@ -390,6 +391,10 @@ class Extractor:
                         b = {"v": 0.0, "src": "no %s row in %s statement (= 0)" % (key, prev[q].split("|")[2])}
                     if qk in self.facts or a is None or b is None:
                         continue
+                    if key in CASH_PAYMENTS and a["v"] * b["v"] > 0 and abs(a["v"]) < abs(b["v"]):
+                        # a cash payment cannot shrink from one YTD to the next: the quarter flips sign (memory.md L32)
+                        self.flags.append("YTD DECREASE C|%s|%dQ%d: %s %.3f < %s %.3f (%s; %s)" % (
+                            key, y, q, ["", "", "6M", "9M", "FY"][q], a["v"], ["", "", "Q1", "6M", "9M"][q], b["v"], a["src"], b["src"]))
                     self.facts[qk] = {"v": a["v"] - b["v"], "rank": 2,
                                       "src": "derived: %s − %s (%s; %s)" % (["", "", "6M", "9M", "FY"][q], ["", "", "Q1", "6M", "9M"][q], a["src"], b["src"])}
             # Q1 in a cash-flow statement is filed as 3M -> already keyed 2026Q1

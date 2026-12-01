@@ -52,7 +52,7 @@ def esc(s):
 
 
 def _root(sdir):
-    from snapshot import ai_root       # AI_ROOT only; snapshot stops the run if it is missing
+    from snapshot import ai_root       # legacy env AI_ROOT or None (owner 1 Dec 2569: C:\ai retired)
     return ai_root(sdir)
 
 
@@ -78,7 +78,8 @@ def arrow(cur, prev, good_up=True):
 # ------------------------------------------------------------------------------------------------ data
 def load(sdir, ticker):
     """Ten years from the Jitta factsheet (tier 2). Returns {"jitta10": {...}} or {}."""
-    p = os.path.join(_root(sdir), "data", "Factsheet", "factsheet_jitta_%s.json" % ticker)
+    root = _root(sdir)
+    p = os.path.join(root, "data", "Factsheet", "factsheet_jitta_%s.json" % ticker) if root else ""
     if not os.path.isfile(p):
         p2 = os.path.join(sdir, "factsheet", "factsheet_jitta_%s.json" % ticker)
         p = p2 if os.path.isfile(p2) else None

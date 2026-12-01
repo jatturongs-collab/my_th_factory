@@ -29,6 +29,18 @@ HOSPITAL_MODULES = [
     "snapshot",
 ]
 
+# snapshot.py is still the shared helper library of the fork (fork vs shared core = open decision, AGENTS.md; memory.md L38).
+# deepdive_factory.py uses 34 of its helpers; removing the import (commit 1344c14) crashed Mode 1, so it is allowed here.
+SHARED_HELPERS = {("deepdive_factory.py", "snapshot")}
+
+
+def test_shared_helper_import_present():
+    """deepdive_factory.py calls S.* - the import must be there (commit 1344c14 removed it and Mode 1 crashed)."""
+    content = (HERE / "deepdive_factory.py").read_text(encoding="utf-8")
+    if re.search(r"\bS\.[A-Za-z_]", content):
+        assert re.search(r"^import snapshot as S\b", content, re.M), "deepdive_factory.py uses S.* but does not import snapshot as S"
+
+
 HOSPITAL_TERMS = [
     "ประกันสังคม",
     "จำนวนเตียง",
@@ -58,6 +70,8 @@ def test_no_hospital_imports_in_factory_scripts():
                 f"import {hospital_module} as",
                 f"import {hospital_module}\\b",
             ]
+            if (script_name, hospital_module) in SHARED_HELPERS:
+                continue
             for pattern in patterns:
                 assert not re.search(pattern, content), (
                     f"{script_name}: found hospital import '{hospital_module}'\n"

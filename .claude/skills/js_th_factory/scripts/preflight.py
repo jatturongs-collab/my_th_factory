@@ -14,7 +14,8 @@ Checks only the ticker given (never all hospitals). Fail-closed: an error inside
   4 VALUATION  FY1 profit >= 9M actual; downside profit <= FY1 profit
                (factory, L20: until valuation.approved = true there must be no fair value / scenario in the deep-dive
                data pack or the narratives; approved -> the same checks)
-  5 THESIS     "?" / "ต้องถาม" in thesis.md while nlm_brief.md / nlm_qa.md mention the topic
+  5 THESIS     "?" / "ต้องถาม" in thesis.md while nlm_brief.md / nlm_qa.md mention the topic; no thesis.md = FAIL,
+               except before the stock's first DeepDive report (Mode 1 initial coverage) = NOTE, not blocking (L29)
   6 WORK<PUB   work file older than (and different from) its published copy in reports\<T>\
   7 LEDGER     source_ledger.py <T> <Q> --check is OK
   8 ORIGIN     every file in reports\<T>\ comes from a known script / pattern (factory: + finance_model_vN;
@@ -23,10 +24,15 @@ Checks only the ticker given (never all hospitals). Fail-closed: an error inside
                  a stray carriage return inside a line counts too (memory.md L11 case 2); also the project rule files
                  AGENTS.md and memory.md, where a TAB counts too ('scripts\tiers.py' -> 'scripts<TAB>iers.py', L11)
   10 GURU      every guru text in the lake (references\guru\<name>\*.md|*.txt, DIGEST.md first) has an identical
-               copy in work\<T>\md\analyst_notes\guru_<name>__<file> - the writers read only work\ (memory.md L13)
+               copy in work\<T>\md\analyst_notes\guru_<name>__<file> - the writers read only work\ (memory.md L13);
+               and every guru_ copy in work\ still has its lake file (reclassified after S0 = orphan, L30)
   11 FISCAL    every FS file of the stock in filings\: name date = fiscal.period_end(PERIOD) (fiscal_year_end.csv), and
                the statement header date (most frequent 'ณ วันที่ / สิ้นสุดวันที่ / As at') = name date; statements and
                notes need a readable .txt with a header date (memory.md L14)
+  12 FLAGS     factory: extractor flags of the analysed period block the run until fixed or waived - NOTE TIE (a note
+               table that does not tie to the statement, L18), YTD DECREASE (a cash payment whose YTD fell, L32),
+               RECLASS? (comparative-only row skipped, L39); and financials.json "group" must match the statement
+               header of that period (consolidated + separate columns = group filer, L39)
 
 Only the OWNER waives a failure, in reports\<T>\waivers.md (the AI never writes it; a Claude Code hook blocks it):
     - Q3-2569 | 8 | RJH_SSO_insured_by_hospital_v3.xlsx | why | owner, date
@@ -49,7 +55,7 @@ STAGING = Path(CFG["mydata_dir"]) / "data" / "staging"
 INDEX = LAKE / "INDEX.csv"
 
 NAMES = {1: "STALE", 2: "MISSING", 3: "PRICE", 4: "VALUATION", 5: "THESIS", 6: "WORK<PUB", 7: "LEDGER", 8: "ORIGIN",
-         9: "CHARS", 10: "GURU", 11: "FISCAL"}
+         9: "CHARS", 10: "GURU", 11: "FISCAL", 12: "FLAGS"}
 
 
 # ------------------------------------------------------------------ periods
@@ -213,8 +219,10 @@ def c2_missing(t, q, ctx):
 
 
 def c3_price(t, q, ctx):
-    if not os.environ.get("AI_ROOT"):
-        return ["ERROR AI_ROOT not set (snapshot.py needs it) - set AI_ROOT=C:\\ai"]
+    import data_roots as DR
+    if DR.missing():
+        return ["ERROR %s not found (snapshot.py needs it) - fix thstock_dir / sector_dir in js_config.json "
+                "(D:/data_lake/TH, D:/data_lake/etc/sectors)" % ", ".join(DR.missing())]
     sys.path.insert(0, str(HERE))
     import snapshot as S
     mk = S.market_info(str(WORK / t), t, ctx["asm"])
@@ -317,6 +325,9 @@ STOP = {"ทุกไตรมาส", "เมื่อมีข่าว", "ต
 def c5_thesis(t, q, ctx):
     th = LAKE / "TH" / t / "references" / "thesis.md"
     if not th.is_file():
+        if not list((REPORTS / t).glob("%s_DeepDive_Report_*.md" % t)):
+            # first coverage (Mode 1): the thesis is the owner's S9, written after this report (memory.md L29)
+            return ["NOTE no thesis.md yet - first deep-dive of %s; the owner writes it at S9" % t]
         return ["no thesis.md at %s" % th]
     paras = []                                        # 3-line windows: a hit must sit close together
     for name in ("nlm_brief.md", "nlm_qa.md"):
@@ -454,6 +465,11 @@ def c10_guru(t, q, ctx):
                 out.append("guru/%s/%s not in work - rerun lake_adapter.py %s (never copy by hand)" % (g.name, f.name, t))
             elif w.read_bytes() != f.read_bytes():
                 out.append("guru/%s/%s differs from its work copy - rerun lake_adapter.py %s" % (g.name, f.name, t))
+    for w in sorted(notes.glob("guru_*__*")) if notes.is_dir() else []:
+        # a guru file moved / reclassified in the lake after S0 leaves an orphan the writers still read (L30)
+        name, _, fname = w.name[5:].partition("__")
+        if not (gdir / name / fname).is_file():
+            out.append("work copy %s has no lake file guru/%s/%s any more - rerun lake_adapter.py %s" % (w.name, name, fname, t))
     return out
 
 
@@ -494,8 +510,43 @@ def c11_fiscal(t, q, ctx, lake_tdir=None, table=None):
     return out
 
 
+FLAG_KINDS = ("NOTE TIE", "YTD DECREASE", "RECLASS?")
+GROUP_HDR = re.compile(r"(ข้อมูลทางการเงิน|งบการเงิน)รวม|consolidated", re.I)
+COMPANY_HDR = re.compile(r"เฉพาะกิจการ|separate", re.I)
+
+
+def period_tags(qk):
+    """2026Q2 -> tags that name it in a flag: the quarter key, its YTD key and the file PERIOD label"""
+    y, n = int(qk[:4]), int(qk[-1])
+    tags = [qk, key_to_be(qk), {2: "6M%d", 3: "9M%d", 4: "FY%d"}.get(n, "%dQ1") % y]
+    if n == 4:
+        tags.append("FY-%d" % (y + 543))
+    return tags
+
+
+def c12_flags(t, q, ctx, fin=None, lake_tdir=None):
+    """factory only: extractor flags of the analysed period + group/single entity vs the statement header (L18 L32 L39)."""
+    fin = fin if fin is not None else load(ctx["rep"] / ("%s_financials.json" % t))
+    if not is_factory(fin):
+        return []
+    tags, out = period_tags(q), []
+    for f in fin.get("flags") or []:
+        if f.startswith(FLAG_KINDS) and any(tg in f for tg in tags):
+            out.append(f)
+    fdir = (Path(lake_tdir) if lake_tdir else LAKE / "TH" / t) / "filings"
+    lbl = key_to_be(q) if not q.endswith("Q4") else "FY-%d" % (int(q[:4]) + 543)
+    st = sorted(fdir.glob("*_FS_%s_statements.txt" % lbl)) if fdir.is_dir() else []
+    if st:
+        txt = st[0].read_text(encoding="utf-8", errors="ignore")
+        hdr = bool(GROUP_HDR.search(txt) and COMPANY_HDR.search(txt))
+        if hdr != bool(fin.get("group")):
+            out.append("%s: header says %s but financials.json group = %s (rerun extract_fs_lake.py)" % (
+                st[0].name, "group filer (consolidated + separate)" if hdr else "single entity", fin.get("group")))
+    return out
+
+
 CHECKS = {1: c1_stale, 2: c2_missing, 3: c3_price, 4: c4_valuation, 5: c5_thesis, 6: c6_work, 7: c7_ledger, 8: c8_origin,
-          9: c9_chars, 10: c10_guru, 11: c11_fiscal}
+          9: c9_chars, 10: c10_guru, 11: c11_fiscal, 12: c12_flags}
 
 
 # ------------------------------------------------------------------ waivers + runner
@@ -551,6 +602,9 @@ def run(t, q=None, write=True):
             continue
         res = []
         for it in items:
+            if it.startswith("NOTE "):                # shown to the owner, does not block (memory.md L29)
+                res.append(("NOTE", it[5:]))
+                continue
             w = waived(waivers, n, qbe, it)
             res.append(("WAIVED", it + " (waiver: %s)" % w["why"]) if w else ("FAIL", it))
         status = "FAIL" if any(r == "FAIL" for r, _ in res) else "WAIVED"

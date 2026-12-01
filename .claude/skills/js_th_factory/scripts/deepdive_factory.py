@@ -17,6 +17,7 @@ import glob, os, re
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import snapshot as S   # shared helpers (load_json, F, LINE_DEFS, period_lines, market_info, roots): 34 uses; restored 1 Dec 2569 after commit 1344c14 removed it and broke Mode 1 (memory.md L38)
 import fiscal
 import build_finance_sheet as BF
 
@@ -50,6 +51,58 @@ TGT_RX = r"เป้าหมาย|ตั้งเป้า|คาดว่า.
 CAP_GOOD = r"กำลังการผลิต|อัตราการใช้กำลัง|utili|U-?rate|ยอดขาย|รายได้|แมกนีเซียม|พลาสติก|แม่พิมพ์|เป้า|target|guidance"
 CAP_BAD = (r"ESG|คาร์บอน|ก๊าซเรือนกระจก|พลังงานไฟฟ้า|กรรมการ|พนักงาน|ฝึกอบรม|เกณฑ์การประเมิน|ความยั่งยืน|วิสัยทัศน์|"
            r"นโยบาย|ชิ้นงานเสีย|บรรลุเป้าหมาย|กำกับดูแล|ก ำกับดูแล|ก ากับดูแล|เป้าหมายของประเทศ")
+# notes the writer must read before writing "ไม่เปิดเผย" (memory.md L33: UTP BOI tax effect, no foreign revenue,
+# key-management pay, related-party balances, capital commitments were all in the notes but not in the digest)
+NOTE_TOPICS = [
+    ("tax_boi", "ภาษี / สิทธิประโยชน์ BOI", r"ส่งเสริมการลงทุน|ยกเว้นภาษี|ผลกระทบทางภาษี|investment promotion|tax exemption|"
+                                         r"effective tax|tax effect"),
+    ("geo", "เขตภูมิศาสตร์ / รายได้ต่างประเทศ", r"เขตภูมิศาสตร์|ข้อมูลตามภูมิศาสตร์|รายได้จากลูกค้า.{0,25}(ในประเทศ|ต่างประเทศ)|"
+                                             r"geographic"),
+    ("key_mgmt", "ค่าตอบแทนผู้บริหารสำคัญ", r"ค่าตอบแทน.{0,25}ผู้บริหาร|ผลประโยชน์.{0,25}ผู้บริหาร|ผู้บริหารสำคัญ|"
+                                         r"ผู้บริหารส\s?[าำ]คัญ|key management personnel (compensation|benefit)|management benefit"),
+    ("related", "ยอดคงค้างกิจการที่เกี่ยวข้องกัน", r"(ลูกหนี้|เจ้าหนี้).{0,30}(กิจการ|บุคคล).{0,10}เกี่ยวข้อง|"
+                                               r"(receivable|payable).{0,40}related part"),
+    ("commit", "ภาระผูกพันรายจ่ายฝ่ายทุน", r"ภาระผูกพัน.{0,25}(รายจ่ายฝ่ายทุน|ลงทุน|สัญญา|ซื้อ)|capital commitment|"
+                                         r"commitments?.{0,40}(capital|purchase|machine|construction)"),
+]
+ETR_FLAG_PT = 0.03          # effective tax rate move that needs the tax / BOI note (L33)
+
+
+def etr_flags(fin, fys, lab=lambda x: x):
+    """ETR = tax / PBT per fiscal year from financials.json; a move > 3 pt between adjacent years -> flag (L33)"""
+    f, out, prev = fin.get("facts") or {}, [], None
+    for per in fys:
+        t, b = f.get("C|tax|%s" % per), f.get("C|pbt|%s" % per)
+        etr = abs(t["v"]) / b["v"] if t and b and b["v"] > 0 else None
+        if etr is not None and prev is not None and abs(etr - prev[1]) > ETR_FLAG_PT:
+            out.append({"id": "etr_%s" % per, "change": etr - prev[1],
+                        "text": "ETR %s %.2f%% เทียบ %s %.2f%% (%+.1f pt) — อ่านหมายเหตุภาษี / BOI ก่อนอธิบาย (%s; %s)" % (
+                            lab(per), etr * 100, lab(prev[0]), prev[1] * 100, (etr - prev[1]) * 100, t["src"], b["src"])})
+        prev = (per, etr) if etr is not None else None
+    return out
+
+
+def note_candidates(fin, fy_key):
+    """file:line pointers per NOTE_TOPICS in the newest annual notes (lake .txt from financials.json source_files)"""
+    be = int(fy_key[2:]) + 543
+    files = [x for x in fin.get("source_files") or [] if re.search(r"_FS_FY-%d_notes(_en)?\.txt$" % be, x.replace("\\", "/"))]
+    files = [x for x in files if not x.endswith("_en.txt")] or files          # Thai first (AGENTS.md)
+    out = {}
+    for tid, _, rx in NOTE_TOPICS:
+        hits, r = [], re.compile(rx, re.I)
+        for fp in files:
+            try:
+                lines = Path(fp).read_text(encoding="utf-8", errors="replace").split("\n")
+            except OSError:
+                continue
+            for i, ln in enumerate(lines, 1):
+                t = ln.replace("‌", "").strip()
+                if t and len(t) < 400 and r.search(t):
+                    hits.append({"file": Path(fp).name, "line": i, "doc": "notes", "text": t[:160]})
+        out[tid] = hits[:12]
+    return out
+
+
 FLOW = ("rev", "gp", "np_owners", "core_np", "da", "ebitda", "sga", "capex", "cfo")
 LINES_FY = [
     ("rev", "รายได้จากการขาย"), ("total_rev", "รายได้รวม"), ("gp", "กำไรขั้นต้น"), ("gpm", "อัตรากำไรขั้นต้น (GPM)"),
@@ -363,6 +416,8 @@ def build_pack(sdir, ticker, root=None):
                 flags.append({"id": "seg_gpm_%s" % r["id"], "change": a - b, "text": "GPM %s %s %.1f%% เทียบ %.1f%% (%+.1f pt)" % (
                     r["label"], label(ticker, p1), a * 100, b * 100, (a - b) * 100)})
 
+    flags += etr_flags(fin, fys, lambda x: label(ticker, x))
+
     checks = []
     for per in fys:
         a_, l_, e_ = L[per].get("assets"), L[per].get("liab"), L[per].get("tot_equity")
@@ -405,7 +460,7 @@ def build_pack(sdir, ticker, root=None):
     peers, peer_missing = peer_rows(asm, ticker)
     comp_name = asm.get("company") or {}
     pack = {
-        "model": "factory", "roots": {"ai_root": S.ai_root(sdir), "work_root": S._js_work_root()},
+        "model": "factory", "roots": {"thstock_root": S.thstock_root(sdir), "sector_root": S.sector_root(sdir), "work_root": S._js_work_root()},
         "analyst_notes": reference_notes(sdir, ticker, q_last), "papers": {"lake": lake_papers(ticker)}, "sector": sectors(asm),
         "ticker": ticker, "stock_dir": os.path.abspath(sdir), "generated": datetime.now().isoformat(timespec="seconds"),
         "company": {"name_th": comp_name.get("name_th"), "name_en": comp_name.get("name_en")}, "industry": asm.get("industry"),
@@ -426,6 +481,7 @@ def build_pack(sdir, ticker, root=None):
         "flags": flags, "checks": checks, "peers": peers, "peer_missing": peer_missing, "peers_chosen": asm.get("peers") or [],
         "one_offs": asm.get("one_offs") or [], "market": mk, "multiples": mult, "val_block": val_block,
         "cap_candidates": D.candidates(sdir, CAP_RX, 30, files=candidate_files(sdir), good=CAP_GOOD, bad=CAP_BAD),
+        "note_candidates": note_candidates(fin, fys[-1]),
         "target_candidates": D.candidates(sdir, TGT_RX, 30, files=candidate_files(sdir), good=CAP_GOOD, bad=CAP_BAD),
         "sources": {"financials": fin_p, "assumptions": asm_p if os.path.isfile(asm_p) else None,
                     "fact_src": {k: v for k, v in fx.src.items() if k.split("|")[1] in cols}},
@@ -491,8 +547,8 @@ def digest(p):
     w("PERIODS (ปีบัญชีของบริษัท, memory.md L17): " + "; ".join(p["labels"][c] for c in cols) + "; ล่าสุด " + p["labels"][p["q_last"]])
     rt = p.get("roots") or {}
     sec = p.get("sector") or {}
-    w("ROOTS: data root=%s | work root=%s | peers=%s | sector folders=%s" % (
-        rt.get("ai_root") or "NOT FOUND", rt.get("work_root"),
+    w("ROOTS: sector dir=%s | work root=%s | peers=%s | sector folders=%s" % (
+        rt.get("sector_root") or "NOT FOUND", rt.get("work_root"),
         ",".join(p.get("peers_chosen") or []) or (p.get("peers_note") or "ยังไม่เลือก (รอเจ้าของ)"),
         ",".join(sec.get("chosen") or []) or "ยังไม่เลือก (รอเจ้าของ)"))
     w("READ ORDER: ลำดับความสำคัญของเจ้าของ 1-5 (%s) — 1 สินค้าที่ทำกำไรมากที่สุด + leading indicator, 2 วัตถุดิบ, "
@@ -605,6 +661,10 @@ def digest(p):
         f2(r["capex_da"])) for r in p["lifecycle_pop"]["rows"]))
     w("  PHASE: " + lc["phase"])
     _cands(w, "  CAPACITY candidates (กำลังการผลิต / U-rate / สายการผลิต — every figure needs a src):", p["cap_candidates"], 20)
+
+    # ---- notes to read before writing "ไม่เปิดเผย" (memory.md L33)
+    for tid, name, _ in NOTE_TOPICS:
+        _cands(w, "  NOTES %s (%s) — อ่านก่อนเขียนว่าไม่เปิดเผย:" % (tid, name), (p.get("note_candidates") or {}).get(tid) or [], 6)
 
     # ---- priority 5: competitors, customers, substitutes
     w("\nPRIORITY 5 — คู่แข่ง คู่ค้า สินค้าทดแทน:")

@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ.setdefault("AI_ROOT", r"C:\ai")
+import data_roots as DR  # noqa: E402  (thstock_dir / sector_dir from js_config.json; owner 1 Dec 2569)
+HAVE_ROOT = DR.available()
 import report_files as RF  # noqa: E402
 import render_quarterly as R  # noqa: E402
 

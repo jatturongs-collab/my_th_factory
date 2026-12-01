@@ -106,10 +106,10 @@ def facts_path(ticker):
     return os.path.join(JS["reports_root"], ticker, "%s-FACTS.md" % ticker)
 
 
-def bad_numbers(text, amounts, pcts):
+def bad_numbers(text, amounts, pcts, tol=None, near=None):
     t = RE_RANGE.sub("", str(text))
     t = RE_LINEREF.sub("", t)
-    return R._numbers_ok(t, amounts, pcts)
+    return R._numbers_ok(t, amounts, pcts, tol, near)
 
 
 # ------------------------------------------------------------------ check
@@ -171,8 +171,9 @@ def _example(ticker, lab):
         return "FY2568 (เม.ย.68–มี.ค.69)"
 
 
-def check(p, nar, facts=None):
-    """-> list of problems (empty = CLEAN). facts = (amounts, pcts) from FACTS.md (default: reports\\<T>\\<T>-FACTS.md)"""
+def check(p, nar, facts=None, tol=None, near=None, hint=True):
+    """-> list of problems (empty = CLEAN). facts = (amounts, pcts) from FACTS.md (default: reports\\<T>\\<T>-FACTS.md).
+    tol / near: number tolerance (render_quarterly.tolerance(JS)); near collects 'token ≈ value' passes."""
     if not isinstance(nar, dict):
         return ["narrative is not a JSON object"]
     t = p["ticker"]
@@ -193,8 +194,9 @@ def check(p, nar, facts=None):
         if isinstance(o, dict) and "text" in o:
             o = o["text"]
         if isinstance(o, str):
-            for tok in bad_numbers(o, amounts, pcts):
-                P.append("%s: '%s' not in data pack / FACTS — add \"src\" or [คำนวณ: ...]" % (path, tok))
+            for tok in bad_numbers(o, amounts, pcts, tol, near):
+                P.append("%s: '%s' not in data pack / FACTS — add \"src\" or [คำนวณ: ...]%s"
+                         % (path, tok, R.nearest_hint(tok, amounts, pcts) if hint else ""))
         elif isinstance(o, list):
             for i, x in enumerate(o):
                 visit(x, "%s[%d]" % (path, i))

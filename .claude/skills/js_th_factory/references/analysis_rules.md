@@ -165,3 +165,13 @@ The ladder lives in `scripts/tiers.py` (owner decision 2026-11-25); every label 
    never a figure in a table; a forum claim appears only as an investor's observation after looking for it in Tier 1.
 4. Where Tier 2 or 3 contradicts Tier 1, keep tier 1 and list the contradiction under `conflicts` with both sources and the
    likely reason. Never average the two, and never drop the contradiction silently.
+
+## Script rules from retros (owner approved 1 Dec 2569)
+
+- **Thai regex through `fold()` (memory.md L25):** a search pattern that goes through `extract_mda.fold` ignores tone marks,
+  so short words collide ('ตัน ต่อ' matched 'กำไรขั้นต้นต่อรายได้'). Every such regex gets a test with a real line it must
+  NOT match; prefer the full phrase with its unit (`(ตัน|ชิ้น)\s*(ต่อ|/)\s*(ปี|เดือน|วัน)`) over a short word.
+- **Number checks prove presence, not correctness (memory.md L37):** `render_quarterly` / deep-dive checks ask "is this number
+  in the pack / FACTS", so a blanket % tolerance lets wrong numbers through (±1% passed 86% of numbers that were 2-10% wrong on
+  TMW). Keep `number_tolerance.enabled = false`; fix the text with the `nearest in pack` hint. A tolerance is allowed only when
+  the number is tied to one pack key (e.g. `[rev FY2568]`) and compared with that value alone.

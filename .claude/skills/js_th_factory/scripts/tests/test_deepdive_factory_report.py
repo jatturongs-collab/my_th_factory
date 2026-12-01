@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-os.environ.setdefault("AI_ROOT", r"C:\ai")
+import data_roots as DR  # noqa: E402  (thstock_dir / sector_dir from js_config.json; owner 1 Dec 2569)
+HAVE_ROOT = DR.available()
 import render_deepdive_factory as RF  # noqa: E402
 
 NOTE = "md/analyst_notes/guru_ohm150__2026-11-26_GURU_ohm150-thaivi.md"
@@ -126,7 +127,7 @@ class CheckOwnerRules(unittest.TestCase):
 
 
 class Render(unittest.TestCase):
-    @unittest.skipUnless(os.path.isdir(os.path.join(os.environ["AI_ROOT"], "data")), "needs AI_ROOT data")
+    @unittest.skipUnless(HAVE_ROOT, "needs thstock_dir / sector_dir")
     def test_sections_in_owner_order_and_no_fair_value(self):
         import test_deepdive_factory as T
         import deepdive_factory as DF
@@ -167,7 +168,7 @@ class Render(unittest.TestCase):
         with self.assertRaises(SystemExit):
             RF.write(p, nar(), out, [], 1)
 
-    @unittest.skipUnless(os.path.isdir(os.path.join(os.environ["AI_ROOT"], "data")), "needs AI_ROOT data")
+    @unittest.skipUnless(HAVE_ROOT, "needs thstock_dir / sector_dir")
     def test_deepdive_check_dispatches_to_factory(self):
         import argparse
         import json

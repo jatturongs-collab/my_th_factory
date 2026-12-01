@@ -82,7 +82,48 @@ def pack_numbers(pk):
     return amounts, pcts
 
 
-def _numbers_ok(text, amounts, pcts):
+def tolerance(js):
+    """js_config.json "number_tolerance" -> {"amt_rel", "pct_pt"} or None (= exact match, the default).
+    amt_rel 0.01 = an amount within 1% of a pack / FACTS number passes; pct_pt 0.1 = a percentage within 0.1 point.
+    Factory entry points only (quarterly.py / deepdive.py factory path); the hospital path stays exact."""
+    t = (js or {}).get("number_tolerance") or {}
+    if not t or t.get("enabled") is False:
+        return None
+    return {"amt_rel": float(t.get("amt_rel") or 0), "pct_pt": float(t.get("pct_pt") or 0)}
+
+
+def _nearest(v, pool, tol, is_pct):
+    """closest pool value (2-decimal entries) within the tolerance, else None"""
+    best = None
+    for d, x in pool:
+        if d != 2:
+            continue
+        lim = tol["pct_pt"] if is_pct else tol["amt_rel"] * abs(x)
+        if lim > 0 and abs(x - v) <= lim and (best is None or abs(x - v) < abs(best - v)):
+            best = x
+    return best
+
+
+def nearest_hint(tok, amounts, pcts):
+    """' (nearest in pack: 1,236.40, -0.2%)' for a failed token: lets the writer fix it in one step without
+    re-reading files. A hint, not a pass - the number still fails."""
+    s = str(tok).replace(",", "").replace("−", "-").strip()
+    is_pct = s.endswith("%")
+    try:
+        v = abs(float(s.rstrip("%").strip()))
+    except ValueError:
+        return ""
+    vals = [x for d, x in (pcts if is_pct else amounts) if d == 2]
+    if not vals:
+        return ""
+    x = min(vals, key=lambda y: abs(y - v))
+    diff = ("%+.2f pt" % (v - x)) if is_pct else ("%+.1f%%" % ((v - x) / x * 100) if x else "")
+    return " (nearest in pack: %s%s, %s)" % ("{:,.2f}".format(x), "%" if is_pct else "", diff)
+
+
+def _numbers_ok(text, amounts, pcts, tol=None, near=None):
+    """-> tokens not traceable to the pack. tol (see tolerance()) lets near numbers pass; each such pass is
+    appended to `near` as 'token ≈ value' so check can show it (never silent)."""
     bad = []
     t = re.sub(r"\[[^\]]*\]", "", text)            # [คำนวณ: ...] formulas restate inputs
     t = PERIOD_RE.sub("", t)
@@ -105,6 +146,12 @@ def _numbers_ok(text, amounts, pcts):
             continue
         if dec == 0 and any((1, round(x, 1)) in pool for x in (v - 0.5, v - 0.25, v, v + 0.25, v + 0.4)):
             continue
+        if tol:
+            hit = _nearest(v, pool, tol, is_pct)
+            if hit is not None:
+                if near is not None:
+                    near.append("%s ≈ %s%s" % (tok.strip(), "{:,.2f}".format(hit), "%" if is_pct else ""))
+                continue
         bad.append(tok.strip())
     return bad
 
@@ -119,8 +166,21 @@ def _text(it):
     return it.get("text", "") if isinstance(it, dict) else str(it)
 
 
-def check(pk, nar):
-    """-> list of problems (empty = CLEAN)."""
+def all_strings(o):
+    """every string in a JSON value, keys included (memory.md L26)"""
+    if isinstance(o, str):
+        yield o
+    elif isinstance(o, list):
+        for x in o:
+            yield from all_strings(x)
+    elif isinstance(o, dict):
+        for k, x in o.items():
+            yield str(k)
+            yield from all_strings(x)
+
+
+def check(pk, nar, tol=None, near=None, hint=False):
+    """-> list of problems (empty = CLEAN). tol / near: see _numbers_ok; hint: add nearest_hint (factory only)."""
     P = []
     if not isinstance(nar, dict):
         return ["narrative is not a JSON object"]
@@ -128,7 +188,7 @@ def check(pk, nar):
         P.append("ticker %s ≠ data pack %s" % (nar["ticker"], pk["ticker"]))
     if nar.get("quarter") != pk["quarter"]["period"]:
         P.append("quarter must be \"%s\" (narrative says %r)" % (pk["quarter"]["period"], nar.get("quarter")))
-    if CTRL.search(json.dumps(nar, ensure_ascii=False)):
+    if any(CTRL.search(x) for x in all_strings(nar)):      # not json.dumps: it escapes  to  (memory.md L26)
         P.append("control characters in the narrative (broken Windows path? memory.md L11)")
     if not _text(nar.get("verdict") or "").strip():
         P.append("verdict is empty")
@@ -139,8 +199,9 @@ def check(pk, nar):
             if it.get("src") or it.get("external"):
                 return
             it = it.get("text", "")
-        for tok in _numbers_ok(str(it), amounts, pcts):
-            P.append("%s: '%s' not in data pack — add \"src\" (file + page/line) or [คำนวณ: ...]" % (path, tok))
+        for tok in _numbers_ok(str(it), amounts, pcts, tol, near):
+            P.append("%s: '%s' not in data pack — add \"src\" (file + page/line) or [คำนวณ: ...]%s"
+                     % (path, tok, nearest_hint(tok, amounts, pcts) if hint else ""))
     for key in ("verdict", "pl_notes", "mix_notes", "balance_flags"):
         for i, it in enumerate(_items(nar.get(key))):
             visit(it, "%s[%d]" % (key, i))

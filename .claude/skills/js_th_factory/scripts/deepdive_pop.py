@@ -82,7 +82,7 @@ def _auto(p, iid):
         rows = (p.get("sector") or {}).get("rows") or []
         r = next((x for x in rows if x["key"] == "post"), None) or (rows[-1] if rows else None)
         if not r or r.get("gap") is None:
-            return "info", "ไม่มีข้อมูลอุตสาหกรรม (รัน sector_trend.py / ตั้ง AI_ROOT)"
+            return "info", "ไม่มีข้อมูลอุตสาหกรรม (รัน sector_trend.py / ตรวจ sector_dir ใน js_config.json)"
         return ("pass" if r["gap"] > 0 else "fail"), "%s: หุ้น %s เทียบมัธยฐานกลุ่ม %s (ส่วนต่าง %+.1f pt, อันดับ %s/%s)" % (
             r["label"], _pct(r["stock"]), _pct(r["median"]), r["gap"] * 100, r["rank"], r["n"])
     if iid == "c2":

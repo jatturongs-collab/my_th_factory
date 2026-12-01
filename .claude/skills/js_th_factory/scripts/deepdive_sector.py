@@ -2,8 +2,8 @@
 """
 deepdive_sector.py - section 7 of the deep dive: the sector and where this stock stands in it.
 
-Reads  <AI_ROOT>/data/sector/<Sector>/sector_trend.json   (script/sector/sector_trend.py, from the factsheets)
-       <AI_ROOT>/data/sector/<Sector>/sector_analysis_*.md (the dated reading of the sector: why, and what next)
+Reads  <sector_dir>/<Sector>/sector_trend.json   (script/sector/sector_trend.py, from the factsheets)
+       <sector_dir>/<Sector>/sector_analysis_*.md (the dated reading of the sector: why, and what next)
 
 load() adds p["sector"]:
   windows     sector total, ex-largest company, median company, the stock's group and the stock itself, per window
@@ -31,8 +31,8 @@ DEFAULT_SECTOR = "Hospital"
 
 
 def _root(sdir):
-    from snapshot import ai_root       # AI_ROOT only; snapshot stops the run if it is missing
-    return ai_root(sdir)
+    from snapshot import sector_root   # sector_dir (js_config.json); snapshot stops the run if it is missing
+    return sector_root(sdir)
 
 
 def _rank(vals, t):
@@ -45,7 +45,7 @@ def _rank(vals, t):
 
 
 def load(sdir, ticker, sector=DEFAULT_SECTOR):
-    base = os.path.join(_root(sdir), "data", "sector", sector)
+    base = os.path.join(_root(sdir), sector)
     p = os.path.join(base, "sector_trend.json")
     if not os.path.isfile(p):
         return {"sector": {"missing": p}}

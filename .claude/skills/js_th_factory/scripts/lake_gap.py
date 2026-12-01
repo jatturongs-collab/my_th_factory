@@ -4,7 +4,7 @@ r"""lake_gap.py (S0) - what the skill takes from outside the data lake, per docu
     (lake_adapter.py runs it at the end of every S0)
 
 Lake first: D:\data_lake\TH\<T>\ (and D:\data_lake\etc\sectors\Hospital\) is the source. Anything the scripts still read
-from the Thstock seed or from <AI_ROOT>\data\sector\Hospital\ is listed here, so the owner sees it in the S0 ledger and
+from the Thstock seed or from a sector_dir outside the lake is listed here, so the owner sees it in the S0 ledger and
 can fix the fetch chain (mydata_bot) instead of the AI searching other places.
 
 Kinds compared (by period or by paper id, not by file name):
@@ -16,7 +16,7 @@ Kinds compared (by period or by paper id, not by file name):
   broker    Thstock paper\*  vs lake references\*_BROKER_*  (matched on a 5+ digit id or yyyymmdd in the name), both ways
   thaivi    Thstock fetch_thaivi\*_posts_data.json        vs lake references\*_THAIVI_posts.json (which is newer)
   guru      Thstock md\analyst_notes\* (not fb\)          - the lake holds guru texts only in references\guru\<name>\
-  sector    <AI_ROOT>\data\sector\Hospital\*              vs lake etc\sectors\Hospital\*  (papers both ways; data files)
+  sector    <sector_dir>\Hospital\*                      vs lake etc\sectors\Hospital\*  (papers both ways; data files; none when sector_dir IS the lake)
 Work products (report\*.json financials / assumptions) are not documents and are not listed.
 """
 import calendar, json, os, re, sys
@@ -29,7 +29,8 @@ import fiscal  # noqa: E402
 CFG = json.loads(Path(r"D:\.AI\mydata_bot\config\config.json").read_text(encoding="utf-8"))
 JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
 LAKE, THSTOCK, WORK = Path(CFG["data_lake_dir"]), Path(CFG["thstock_dir"]), Path(JS["work_root"])
-AI_ROOT = Path(os.environ.get("AI_ROOT") or r"C:\ai")
+import data_roots as DR  # noqa: E402  (owner 1 Dec 2569: sector_dir in js_config.json, C:\ai retired)
+SECTOR_ROOT = Path(DR.roots()["sector_dir"] or LAKE / "etc" / "sectors")
 SECTOR = "Hospital"
 LAKE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}_(FS|MDA|Oppday)_(Q[1-4]|FY)-(25\d\d)(?:_(.+?))?(?:_v\d+)?$")
 SECTOR_DATA = ("sector_trend.json", "sector_trend.md", "sector_analysis_*.md", "industry_notes.md", "payor_events.json",
@@ -161,18 +162,18 @@ def scan(t, market="TH"):
         if p.is_file() and p.suffix.lower() in (".md", ".txt") and not any(norm(p.stem) in g for g in lake_guru):
             row("guru", p.name, "thstock:md/analyst_notes/" + p.name, "guru note not in lake references\\guru\\")
     # sector
-    cs, ls = AI_ROOT / "data" / "sector" / SECTOR, LAKE / "etc" / "sectors" / SECTOR
+    cs, ls = SECTOR_ROOT / SECTOR, LAKE / "etc" / "sectors" / SECTOR
     c_p = _uniq_papers([p.name for p in _stems(cs) if p.suffix.lower() in (".pdf", ".msg", ".txt")])
     l_p = _uniq_papers([p.name for p in _stems(ls) if p.suffix.lower() in (".pdf", ".txt", ".md")])
     only_c, only_l = papers_gap(c_p, l_p)
     for f in only_c:
-        row("sector", f, "ai_root:data/sector/%s/%s" % (SECTOR, f), "sector paper not in lake etc\\sectors\\")
+        row("sector", f, "sector_dir:%s/%s" % (SECTOR, f), "sector paper not in lake etc\\sectors\\")
     for f in only_l:
-        row("sector", f, "lake:etc/sectors/%s/%s" % (SECTOR, f), "in lake but scripts read <AI_ROOT>\\data\\sector - not seen")
+        row("sector", f, "lake:etc/sectors/%s/%s" % (SECTOR, f), "in lake but scripts read sector_dir - not seen")
     for pat in SECTOR_DATA:
         for p in sorted(cs.glob(pat)) if cs.is_dir() else []:
             if not (ls / p.name).is_file():
-                row("sector-data", p.name, "ai_root:data/sector/%s/%s" % (SECTOR, p.name), "data file the scripts read; not in lake")
+                row("sector-data", p.name, "sector_dir:%s/%s" % (SECTOR, p.name), "data file the scripts read; not in lake")
     return rows
 
 
@@ -183,7 +184,7 @@ def write(t, rows, market="TH"):
     (out / "_LAKE_GAP.json").write_text(json.dumps({"ticker": t, "built": stamp, "rows": rows}, ensure_ascii=False, indent=1),
                                         encoding="utf-8")
     L = ["# %s — lake gaps (S0, %s)" % (t, stamp), "",
-         "สิ่งที่ skill ยังอ่านจากนอก `D:\\data_lake` (Thstock seed / `C:\\ai\\data\\sector`) แยกตามประเภทเอกสาร — "
+         "สิ่งที่ skill ยังอ่านจากนอก `D:\\data_lake` (Thstock seed / sector_dir นอก lake) แยกตามประเภทเอกสาร — "
          "เจ้าของแก้สายดึงข้อมูลใน mydata_bot แล้วรัน S0 ซ้ำ; AI ไม่ค้นแหล่งอื่นเพิ่ม", ""]
     if not rows:
         L.append("_ไม่มี: ทุกอย่างมาจาก lake_")

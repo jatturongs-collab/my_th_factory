@@ -474,7 +474,7 @@ def build_pack(sdir, ticker, rebuild=False, quiet=False, peers=None, root=None):
     extra.update(vz)
     extra.update(sec)
     pack = dict(extra, **{
-        "roots": {"ai_root": S.ai_root(sdir), "peers_root": root},
+        "roots": {"thstock_root": S.thstock_root(sdir), "sector_root": S.sector_root(sdir), "peers_root": root},
         "papers": S.papers(sdir, q_last),
         "analyst_notes": reference_notes(sdir, q_last),
         "ticker": ticker, "stock_dir": os.path.abspath(sdir), "generated": datetime.now().isoformat(timespec="seconds"),
@@ -507,11 +507,11 @@ def digest(p):
     w("%s %s | %s | FY %s–%s + %s vs %s" % (p["ticker"], p["company"].get("name_th") or "", p["category_name"], S.be(fys[0]), S.be(fys[-1]),
                                           S.be(p["ytd"]) if p["ytd"] else "-", S.be(p["ytd_py"]) if p["ytd_py"] else "-"))
     rt, s_ = p.get("roots") or {}, p.get("sector") or {}
-    w("ROOTS: data root=%s | peers root=%s (%d peers) | sector data=%s" % (
-        rt.get("ai_root") or "NOT FOUND", rt.get("peers_root"), len(p.get("peers") or []), ("MISSING " + str(s_.get("missing"))) if s_.get("missing") else "ok"))
-    if not rt.get("ai_root") or s_.get("missing") or not p.get("peers"):
-        w("  ⚠ INCOMPLETE INPUTS: set AI_ROOT to the folder that holds data/ and Thstock/ (WSL: /mnt/c/ai), or run on the master copy. "
-          "Sector and peer numbers cannot be sourced until this is fixed.")
+    w("ROOTS: sector dir=%s | peers root=%s (%d peers) | sector data=%s" % (
+        rt.get("sector_root") or "NOT FOUND", rt.get("peers_root"), len(p.get("peers") or []), ("MISSING " + str(s_.get("missing"))) if s_.get("missing") else "ok"))
+    if not rt.get("sector_root") or s_.get("missing") or not p.get("peers"):
+        w("  ⚠ INCOMPLETE INPUTS: check thstock_dir / sector_dir in js_config.json (D:/data_lake/TH, D:/data_lake/etc/sectors) "
+          "and ask the owner for the missing files. Sector and peer numbers cannot be sourced until this is fixed.")
     an = p.get("analyst_notes") or {}
     if an.get("notes") or an.get("posts"):
         names = S.analyst_names(an)
@@ -698,8 +698,8 @@ def check_narrative(p, nar):
     # section 7: the stock's place in the sector and the leading indicators (the owner's alpha question)
     sv = nar.get("sector_view") or {}
     if sv and (p.get("sector") or {}).get("missing"):
-        problems.append("sector data not found (%s): the narrative has a sector_view but its numbers cannot be sourced. Set AI_ROOT to the "
-                        "folder that holds data/ and Thstock/ (WSL: /mnt/c/ai) or run script/sector/sector_trend.py" % p["sector"]["missing"])
+        problems.append("sector data not found (%s): the narrative has a sector_view but its numbers cannot be sourced. Check "
+                        "sector_dir in js_config.json (D:/data_lake/etc/sectors) or run script/sector/sector_trend.py" % p["sector"]["missing"])
     if (p.get("sector") or {}).get("rows") and not nar.get("_auto") and not sv.get("position"):
         problems.append("the digest has SECTOR & POSITION but the narrative has no `sector_view.position` (where the stock "
                         "stands against the median and why)")
@@ -754,9 +754,40 @@ def check_narrative(p, nar):
 
 
 # ------------------------------------------------------------------------------------------ CLI
+def work_stock_dir(ticker):
+    """js_config work_root\\<T> when it holds the stock, else None"""
+    try:
+        js = json.load(open(os.path.join(os.path.dirname(HERE), "js_config.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    d = os.path.join(js.get("work_root") or "", ticker)
+    return d if js.get("work_root") and os.path.isdir(os.path.join(d, "report")) else None
+
+
+def resolve_stock_dir(ticker, given, work_dir, is_factory_dir):
+    """memory.md L34 (pure, testable) -> (path or None, message or None).
+    no --stock-dir + work_root\\<T> exists -> work dir (never the Thstock / hospital fallback).
+    --stock-dir elsewhere while work_root\\<T> is a factory stock -> STOP (writes would land in the wrong tree)."""
+    same = lambda x, y: os.path.normcase(os.path.abspath(x)) == os.path.normcase(os.path.abspath(y))
+    if given:
+        if work_dir and is_factory_dir and not same(given, work_dir):
+            return None, ("STOP: %s is a factory stock in %s but --stock-dir points to %s (memory.md L34) - "
+                          "use the work dir or drop --stock-dir" % (ticker, work_dir, given))
+        return given, None
+    if work_dir:
+        return work_dir, "stock-dir = %s (work_root default, memory.md L34)" % work_dir
+    return None, None
+
+
 def sdir_for(a):
-    if a.stock_dir:
-        return S.check_stock_dir(a.stock_dir)
+    wd = work_stock_dir(a.ticker)
+    path, msg = resolve_stock_dir(a.ticker, a.stock_dir, wd, bool(wd) and bool(factory_stock(wd, a.ticker)))
+    if msg and msg.startswith("STOP"):
+        raise SystemExit(msg)
+    if msg:
+        print(msg)
+    if path:
+        return S.check_stock_dir(path)
     root = S.find_root(a.root)
     if not root:
         raise RuntimeError("Thstock root not found; pass --stock-dir")
@@ -785,7 +816,10 @@ def factory_check(sd, a):
     if not nar:
         print("no narrative file")
         return 2
-    probs = RF.check(p, nar)
+    near = []
+    probs = RF.check(p, nar, tol=RF.R.tolerance(RF.JS), near=near)
+    for x in near:
+        print("  ≈ within tolerance:", x)
     for x in probs:
         print("  ⚠", x)
     print("RESULT: %s (%d issue%s)" % ("CLEAN ✅" if not probs else "REVIEW", len(probs), "" if len(probs) == 1 else "s"))
@@ -798,7 +832,13 @@ def factory_render(sd, a, PF):
     p = factory_pack(sd, a)
     nar_p = a.narrative or os.path.join(sd, "report", "%s_deepdive_narrative.json" % a.ticker)
     nar = {} if a.auto else S.load_json(nar_p)
-    probs = RF.check(p, nar) if nar else []
+    probs = RF.check(p, nar, tol=RF.R.tolerance(RF.JS)) if nar else []
+    if probs and not getattr(a, "allow_issues", False):          # render once, CLEAN only (owner 30 Nov 2569)
+        for x in probs:
+            print("  ⚠", x)
+        print("STOP: %d narrative issue(s) - fix the narrative until `check` is CLEAN, then render once "
+              "(or --allow-issues when the owner wants them listed in section 9). Nothing was rendered." % len(probs))
+        return 1
     md, html = RF.write(p, nar, os.path.join(sd, "report"), probs, a.version)
     print("✅ %s\n✅ %s%s" % (md, html, "" if nar else "   (automatic narrative — no %s)" % os.path.basename(nar_p)))
     if probs:
@@ -895,6 +935,8 @@ def main():
         s.add_argument("--narrative")
         s.add_argument("--auto", action="store_true")
         s.add_argument("--version")
+        s.add_argument("--allow-issues", action="store_true",
+                       help="factory render: render although check has issues (listed in section 9) - owner's call")
     s = sub.add_parser("run")
     s.add_argument("tickers", nargs="*")
     s.add_argument("-f", "--file")

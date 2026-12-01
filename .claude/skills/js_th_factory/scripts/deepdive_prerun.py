@@ -105,8 +105,8 @@ def readiness(sdir, t):
         n = S.load_json(nar)
         add("narrative: sector_view (ข้อ 1)", bool(n.get("sector_view")))
         add("narrative: expectation/valuation", bool(n.get("expectation")))
-    root = S.ai_root(sdir)
-    jit = glob.glob(os.path.join(root, "data", "Factsheet", "factsheet_jitta_%s.json" % t))
+    root = S.ai_root(sdir)                 # legacy env AI_ROOT or None (owner 1 Dec 2569: C:\ai retired)
+    jit = glob.glob(os.path.join(root, "data", "Factsheet", "factsheet_jitta_%s.json" % t)) if root else []
     add("Jitta factsheet 10 ปี (ข้อ 2)", jit, "" if jit else "data/Factsheet/factsheet_jitta_%s.json" % t)
     add("SET factsheet (ราคา/หุ้น)", [x for d in ("set/factsheet", "factsheet", "md/factsheets")   # same places as snapshot.py
                                        for x in glob.glob(os.path.join(sdir, d, "factsheet_set_%s.json" % t))])

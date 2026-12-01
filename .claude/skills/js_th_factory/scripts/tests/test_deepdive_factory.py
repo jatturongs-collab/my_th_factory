@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ.setdefault("AI_ROOT", r"C:\ai")          # snapshot.py stops without it; only its helpers are used here
-HAVE_ROOT = os.path.isdir(os.path.join(os.environ["AI_ROOT"], "data")) and os.path.isdir(os.path.join(os.environ["AI_ROOT"], "Thstock"))
+import data_roots as DR  # noqa: E402  (thstock_dir / sector_dir from js_config.json; owner 1 Dec 2569)
+HAVE_ROOT = DR.available()
 
 if HAVE_ROOT:
     import deepdive as D  # noqa: E402
@@ -59,7 +59,7 @@ def stock_dir(extractor="extract_fs_lake.py", approved=False, extra=None, mda_ex
     return sd
 
 
-@unittest.skipUnless(HAVE_ROOT, "AI_ROOT (C:\\ai) not here")
+@unittest.skipUnless(HAVE_ROOT, "thstock_dir / sector_dir not here")
 class FactoryPack(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -140,7 +140,7 @@ MDA_MORE = ("รายได้จากผลิตภัณฑ์แมกน�
             "ลูกค้าในกลุ่ม Canon และ Sony\n")
 
 
-@unittest.skipUnless(HAVE_ROOT, r"AI_ROOT (C:\ai) not here")
+@unittest.skipUnless(HAVE_ROOT, "thstock_dir / sector_dir not here")
 class OwnerDecisions(unittest.TestCase):
     """owner 27 Nov 2569 (references/factory_playbook.md): priorities 1-5, guru instead of K. Pop phase, no peers"""
     @classmethod

@@ -1,6 +1,6 @@
 r"""quarterly.py - Mode 2: the quarterly update report for ONE Thai hospital and ONE quarter (data layer).
 
-    set AI_ROOT=C:\ai
+    (shared data paths: js_config.json thstock_dir / sector_dir - no AI_ROOT; owner 1 Dec 2569)
     python -X utf8 quarterly.py data --ticker RJH --quarter 2569Q3        # -> work\RJH\report\RJH_quarterly_data_Q3-2569.json
 
 Quarter: 2569Q3 | Q3-2569 | 2026Q3. Stock dir defaults to <work_root>\<T> (js_config.json); run lake_adapter.py first.
@@ -611,7 +611,7 @@ def cmd_data(a):
     return 2 if pk["status"] == "STOP" else 0
 
 
-PREFLIGHT_SUBSET = (1, 2, 5, 7, 9, 11)      # STALE, MISSING, THESIS, LEDGER, CHARS, FISCAL (price/valuation are Mode 1 checks)
+PREFLIGHT_SUBSET = (1, 2, 5, 7, 9, 11, 12)  # STALE, MISSING, THESIS, LEDGER, CHARS, FISCAL, FLAGS (price/valuation are Mode 1 checks)
 
 
 def load_pack(a):
@@ -637,6 +637,18 @@ def narrative_path(pk, sdir, explicit=None):
     return Path(explicit) if explicit else sdir / "report" / ("%s_quarterly_narrative_%s.json" % (pk["ticker"], pk["quarter"]["period"]))
 
 
+def factory_checked(pk, nar):
+    """narrative check -> (problems, near passes). Factory: number tolerance from js_config.json
+    "number_tolerance" (render_quarterly.tolerance); hospital: exact, unchanged."""
+    import render_quarterly as R
+    if pk.get("model") != "factory":
+        return R.check(pk, nar), []
+    import quarterly_factory as QF
+    tol, near = R.tolerance(QF.JS), []
+    probs = R.check(pk, nar, tol, near, hint=True) + QF.check_extra(pk, nar, tol, near)
+    return probs, near
+
+
 def cmd_check(a):
     import render_quarterly as R
     pk, sdir = load_pack(a)
@@ -645,10 +657,9 @@ def cmd_check(a):
         print("no narrative %s — render will use labelled automatic placeholders" % np_)
         return 1
     nar = json.loads(np_.read_text(encoding="utf-8"))
-    probs = R.check(pk, nar)
-    if pk.get("model") == "factory":
-        import quarterly_factory as QF
-        probs += QF.check_extra(pk, nar)
+    probs, near = factory_checked(pk, nar)
+    for x in near:
+        print("  ≈ within tolerance: " + x)
     for x in probs:
         print("  - " + x)
     print("RESULT: %s" % ("CLEAN" if not probs else "%d problem(s)" % len(probs)))
@@ -680,10 +691,7 @@ def cmd_render(a):
     np_ = narrative_path(pk, sdir, a.narrative)
     if np_.is_file() and not a.auto:
         nar = json.loads(np_.read_text(encoding="utf-8"))
-        probs = R.check(pk, nar)
-        if pk.get("model") == "factory":
-            import quarterly_factory as QF
-            probs += QF.check_extra(pk, nar)
+        probs, _ = factory_checked(pk, nar)
         if probs:
             print("\n".join("  - " + x for x in probs))
             sys.exit("STOP: narrative check found %d problem(s); fix %s (or --auto for placeholders only)" % (len(probs), np_.name))

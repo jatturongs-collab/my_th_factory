@@ -35,10 +35,9 @@ def _g(a, b):
 
 
 def load_events(sdir):
-    """data/sector/Hospital/payor_events.json (shared record of SSO/NHSO/insurer rule changes)."""
-    from snapshot import ai_root
-    root = ai_root(sdir)
-    p = os.path.join(root, "data", "sector", "Hospital", "payor_events.json")
+    """<sector_dir>/Hospital/payor_events.json (shared record of SSO/NHSO/insurer rule changes)."""
+    from snapshot import sector_root
+    p = os.path.join(sector_root(sdir), "Hospital", "payor_events.json")
     try:
         return json.load(open(p, encoding="utf-8"))
     except (OSError, ValueError):

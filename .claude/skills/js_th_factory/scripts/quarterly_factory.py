@@ -240,6 +240,7 @@ def build(ticker, quarter, sdir=None, fetch=False):
     F_ = F(fin)
     P = periods(qt)
     lab = lambda key: fiscal.display(ticker, fiscal.from_key(key))
+    pk["group"] = bool(fin.get("group"))             # HTECH = consolidated; header text follows the data (memory.md L35)
     pk["periods"] = P
     pk["labels"] = {c: lab(k) for c, k in P.items()}
     pk["headline"] = headline(F_, P)
@@ -366,14 +367,17 @@ def auto_narrative(pk):
             "watchlist": [{"trigger": "รอ narrative", "threshold": "-"}]}
 
 
+ENTITY_TEXT = {False: "งบเฉพาะกิจการ (บริษัทไม่มีบริษัทย่อย)", True: "งบการเงินรวม (ส่วนของผู้ถือหุ้นบริษัทใหญ่)"}
+
+
 def build_md(pk, nar):
     T, Lb, auto = pk["ticker"], pk["labels"], nar.get("_auto")
     hd = {r["id"]: r for r in pk["headline"]}
     fye = fiscal.fy_window(T, fiscal.parse_period(pk["quarter"]["period"])[2])[1]
     L = ["# %s — รายงานไตรมาส %s" % (T, Lb["cur"]), "",            # year-end from fiscal.py (UTP = 31 ธ.ค., TMW = 31 มี.ค.)
-         "งบเฉพาะกิจการ (บริษัทไม่มีบริษัทย่อย) · หน่วย ล้านบาท · ปีบัญชีสิ้นสุด %d %s (ป้ายงวดของบริษัท + ช่วงเดือน) · "
+         "%s · หน่วย ล้านบาท · ปีบัญชีสิ้นสุด %d %s (ป้ายงวดของบริษัท + ช่วงเดือน) · "
          "สร้าง %s จาก `%s_quarterly_data_%s.json` · ไม่ใช่คำแนะนำซื้อขาย — เจ้าของเป็นผู้ตัดสินใจ"
-         % (fye.day, fiscal.TH_ABBR[fye.month - 1], pk["generated"][:16], T, pk["quarter"]["period"]), ""]
+         % (ENTITY_TEXT[bool(pk.get("group"))], fye.day, fiscal.TH_ABBR[fye.month - 1], pk["generated"][:16], T, pk["quarter"]["period"]), ""]
     if auto:
         L += ["> ⚙️ narrative อัตโนมัติ (placeholder) — ข้อความวิเคราะห์ยังไม่ได้เขียน", ""]
     # §1
@@ -604,7 +608,7 @@ def finish(md, html, pk, parts=None, css=None):
     return TS.swap(md, html, blocks, ptr, css)
 
 
-def check_extra(pk, nar):
+def check_extra(pk, nar, tol=None, near=None, hint=True):
     """factory keys the generic check does not visit: segment_notes, leading_notes (numbers traced the same way);
     thesis_check statuses weaker than the thesis_kpi result (memory.md L22)"""
     import render_quarterly as R
@@ -614,6 +618,7 @@ def check_extra(pk, nar):
         for i, it in enumerate(_items(nar.get(key))):
             if isinstance(it, dict) and (it.get("src") or it.get("external")):
                 continue
-            for tok in R._numbers_ok(it.get("text", "") if isinstance(it, dict) else str(it), amounts, pcts):
-                P.append("%s[%d]: '%s' not in data pack — add \"src\" or [คำนวณ: ...]" % (key, i, tok))
+            for tok in R._numbers_ok(it.get("text", "") if isinstance(it, dict) else str(it), amounts, pcts, tol, near):
+                P.append("%s[%d]: '%s' not in data pack — add \"src\" or [คำนวณ: ...]%s"
+                         % (key, i, tok, R.nearest_hint(tok, amounts, pcts) if hint else ""))
     return P

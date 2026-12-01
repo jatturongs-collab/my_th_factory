@@ -44,8 +44,10 @@ Root rules: `D:\.AI\my_project\my_th_factory\AGENTS.md` (Thai replies, never inv
 | Reports | `D:\.AI\my_project\my_th_factory\reports\<T>\` (versions, FACTS, nlm_qa, gate notes) |
 | Settings | `js_config.json` here; `D:\.AI\mydata_bot\config\config.json` |
 
-`AI_ROOT` must be `C:\ai` (sector, peer, factsheet data). If a script prints STOP, ask the owner; never guess.
-Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `python -X utf8 ...`, `W=D:\.AI\my_project\my_th_factory\work\<T>`.
+Shared data (owner 1 Dec 2569, `C:\ai` / `AI_ROOT` retired): `js_config.json` `thstock_dir` = `D:/data_lake/TH` (other stocks,
+peers) and `sector_dir` = `D:/data_lake/etc/sectors` (sector papers + data files), read by `scripts/data_roots.py` (env
+`THSTOCK_DIR` / `SECTOR_DIR` override). If a script prints STOP, ask the owner; never guess.
+Run from `scripts\`: `python -X utf8 ...`, `W=D:\.AI\my_project\my_th_factory\work\<T>`.
 
 ## Pipeline
 | Stage | Do | Tokens |
@@ -56,7 +58,7 @@ Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `pyth
 | S3 | **NotebookLM Q&A**: first the owner's set `reports\<T>\<T>_nlm_questions.md` (`nlm_questions.py <T>` -> `reports\<T>\questions_vN.json` -> `nlm_ask.py <T> <json>`), then `references/question_bank_factory.md` (hospital: `question_bank_hospital.md`) -> `reports\<T>\nlm_qa.md`. Ask only what the digest lacks; max 3 in flight. **Do not read One Report / MD&A / Oppday files whole**; open a cited page only to verify a number that drives a conclusion | medium |
 | S4 | `guru_digest.py <T>` -> for each guru marked NEW/STALE, read his files once, write `references\guru\<name>\DIGEST.md` (<= 60 lines, file:line, labelled opinion), then `--stamp <name>`. OK = read DIGEST only | 0 if cached |
 | S5 | `build_facts.py <T>` -> `reports\<T>\<T>-FACTS.md`. Append verified NotebookLM figures under its NotebookLM block | 0 + small |
-| S6 | **Waves** (below) -> `merge_lanes.py <T>` -> `work\<T>\report\<T>_deepdive_narrative.json` | medium |
+| S6 | **One writer, sections in order** (below) -> `merge_lanes.py <T>` -> `work\<T>\report\<T>_deepdive_narrative.json` | medium |
 | S7 | Fill use/how/why in the ledger, `source_ledger.py <T> <Q> --check` must say OK -> `deepdive.py check` until CLEAN -> `deepdive.py render` (refuses unless preflight passes) (next free version; factory: tearsheet panels in §1 segments,
 §2 inventory/DIO, §7 annual + dividend, and `<T>_tearsheet_Q4-<last FY>-vN.html` beside the report) -> `deepdive_workbook.py --stock-dir "$W" --ticker <T>` -> `lake_adapter.py <T> --publish` | 0 |
 | S8 | Gates: `references/gates.md` (critic + omission every run; redteam only when asked). One fix round | low-medium |
@@ -67,6 +69,27 @@ Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `pyth
 |---|---|---|
 | 1 annual = the deep-dive above (S0-S9) | initial coverage, or once a year from `fiscal.annual_open` (day 1 of the 5th month after FY end: December 1 May, TMW 1 Aug; cycle = FY covered + 1) after the One Report + FY statements/notes are in the lake | `js_report.py --mode annual --ticker <T> status\|data\|check\|render\|publish` - `status` shows the gate; NOT DUE = exit 3, `--force` only when the owner asks |
 | 2 quarterly | every quarter after FS + MD&A are out | `js_report.py --mode quarterly --ticker <T> --quarter 2569Q3 status\|data\|check\|render\|publish` |
+
+## Run class: lite | medium | full (`run_profile.py`, owner 30 Nov 2569)
+Decide the class BEFORE any AI step: `js_report.py --mode <m> --ticker <T> [--quarter <Q>] plan [--profile auto|lite|medium|full]`
+(quarterly `data` prints it too) -> `work\<T>\report\<T>_profile_<Q>.json`. Follow its step plan:
+
+| Step | lite | medium | full |
+|---|---|---|---|
+| S3 NotebookLM | skip (reuse `nlm_brief.md`) | only the trigger topics, max 3 questions | owner set + question bank |
+| S6 writers | 1 writer: quarter pack + thesis.md + external.items | 1 writer, all inputs once, sections A -> B -> C -> P | same as medium |
+| S7 | check until CLEAN, render once | same | same |
+| S8 gates | none | critic + omission, one fix round | critic + omission (+ premortem) |
+
+Recommendation (script): annual = full; kill criterion Breached = full; Watch, draft/missing criteria, or
+|GPM change| >= `profiles.gpm_pt` in `js_config.json` (QoQ or YoY) = medium; otherwise lite. `manual` criteria never
+escalate. `auto` takes the recommendation; a lower class is the owner's call (WARNING, saved in the profile file).
+Script checks (preflight, tie-out, `check`, `check_workbook`, valuation guard) run in every class.
+Number check (factory): a failed number shows `(nearest in pack: <value>, <diff>)` - fix it from that line, do not re-read
+files. `js_config.json` `number_tolerance` is OFF (owner decides; measured false passes in its note, memory.md L37).
+Factory Mode 1 `render` refuses while `check` has issues (render once, CLEAN only); `--allow-issues` = owner's call (issues go
+to section 9). `deepdive.py` without `--stock-dir` uses `work_root\<T>`; a `--stock-dir` elsewhere for a factory stock = STOP (L34).
+`nlm_ask.py` holds `reports\<T>\nlm_ask.lock`: one run per ticker; an id already in `nlm_qa.md` is never appended again (L31).
 
 Mode 2 flow (low tokens; `deepdive.py` is not used):
 **Factory stocks** (financials from `extract_fs_lake.py`): `quarterly.py data|check|render` dispatches to `quarterly_factory.py`
@@ -113,10 +136,15 @@ Never count "N quarters in a row" by hand - copy the script's Now into thesis.md
    copies the chosen hypothesis into thesis.md section 4 before results and scores it after. Never a table figure.
 Tests: `python -X utf8 -m pytest -q tests/` from `scripts\`. (Hospital report format kept in `SKILL_legacy.md`.)
 
-## S6 waves (factory: one message, 3 writers in parallel, each writes once - no full rewrite)
-Inputs for every writer, and nothing else: S2 digest (save it to `reports\<T>\digest.txt`), `<T>-FACTS.md`, `nlm_qa.md`,
-guru `DIGEST.md`s, `thesis.md`, `references/factory_narrative_schema.md`, the previous narrative (for style),
-`reports\<T>\nlm_brief.md` and `reports\<T>\<T>_leading_<Q>.md`. Writers must not open lake source files.
+## S6 writer (factory, owner 30 Nov 2569: quality over speed - one writer, sections in order, no parallel lanes)
+One writer (you, in this session - no sub-agents) reads every input ONCE, then writes the lane files one at a time:
+`_lane_A.json` -> `_lane_B.json` -> `_lane_C.json` -> `_lane_P.json` (each file written once - no full rewrite). Later
+sections may use what earlier ones found (a raw-material squeeze in A explains a GP move in B; C judges A + B). Parallel
+lanes are not used: each would re-read the same inputs and none would see the links between priorities. Independent
+review comes from the S8 gates, which read the finished report with fresh eyes.
+Inputs, and nothing else: S2 digest (save it to `reports\<T>\digest.txt`), `<T>-FACTS.md`, `reports\<T>\nlm_brief.md`
+(`nlm_qa.md` only when there is no brief), guru `DIGEST.md`s, `thesis.md`, `references/factory_narrative_schema.md`, the
+previous narrative (for style) and `reports\<T>\<T>_leading_<Q>.md`. Do not open lake source files.
 
 Every number either appears in the digest/FACTS or carries `src`; computed figures say how. Unknown = say not disclosed.
 
@@ -125,7 +153,7 @@ Every number either appears in the digest/FACTS or carries `src`; computed figur
 | A engine & cost (priorities 1-2) | `profit_engine` (`notes`, `leading` with src, `future`), `raw_materials` |
 | B operations & market (priorities 3-5) | `sga`, `capacity` (`rows` with src, `notes`), `market` (`customers`, `competitors`, `substitutes`, `notes`), `financial_notes` |
 | C judgement | `guru_view` (one row or more per guru, `who`), `expectation` (current multiples only), `pivot`, `pending`, `conflicts`, `explanations` (every digest flag) |
-| P parent (you, after A-C) | `headline`, `summary`, `verdict`, `external` |
+| P (last, after A-C) | `headline`, `summary`, `verdict`, `external` |
 
 Every company period in text = label + month range on first use in an item (`FY2568 (เม.ย.68–มี.ค.69)`, L17); no fair value
 before `valuation.approved` (L20/L24); no `peers_notes` when `peers` = [].

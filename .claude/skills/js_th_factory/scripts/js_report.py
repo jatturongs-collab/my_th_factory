@@ -1,9 +1,15 @@
 r"""js_report.py - one entry point for both report modes of js_th_hospital.
 
-    set AI_ROOT=C:\ai
+    (shared data paths: js_config.json thstock_dir / sector_dir - no AI_ROOT; owner 1 Dec 2569)
     python -X utf8 js_report.py --mode quarterly --ticker RJH --quarter 2569Q3 data|check|render|publish
     python -X utf8 js_report.py --mode annual    --ticker RJH data|check|render [--version N] [--force]
     python -X utf8 js_report.py --mode annual    --ticker RJH status          # is an annual report due? (no side effects)
+    python -X utf8 js_report.py --mode quarterly --ticker TMW --quarter 2569Q2 plan [--profile auto|lite|medium|full]
+
+Run class (run_profile.py): lite | medium | full decides which AI steps run (S3 NotebookLM, S6 writers, S8 gates).
+`plan` prints the recommended class with reasons and the step plan, and saves work\<T>\report\<T>_profile_<Q>.json
+(annual: <T>_profile_annual.json). Quarterly `data` prints the plan at the end. --profile auto (default) = take the
+recommendation; a lower class is the owner's call (warning, never blocked). Triggers: js_config.json "profiles".
 
 Mode 1 annual  = the 15-section deep-dive (deepdive.py, unchanged). Run on initial coverage, or once a year after
                  the One Report, AGM and annual filings. The cycle opens on fiscal.annual_open(): day 1 of the 5th month
@@ -26,6 +32,7 @@ JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
 CFG = json.loads(Path(r"D:\.AI\mydata_bot\config\config.json").read_text(encoding="utf-8"))
 WORK, REPORTS, LAKE = Path(JS["work_root"]), Path(JS["reports_root"]), Path(CFG["data_lake_dir"])
 import fiscal  # noqa: E402  (annual cycle from the stock's fiscal year end)
+import run_profile as RP  # noqa: E402  (quality class lite | medium | full)
 
 
 # ------------------------------------------------------------------ annual gate (pure: testable)
@@ -119,6 +126,22 @@ def publish_quarterly(ticker, period):
     return 0
 
 
+def plan(mode, ticker, period, requested, sdir):
+    """recommend + choose the run class, print it, save it beside the work report. -> 0"""
+    rep_dir = Path(sdir) / "report"
+    if mode == "quarterly":
+        f = rep_dir / ("%s_quarterly_data_%s.json" % (ticker, period))
+        pack = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
+        out = rep_dir / ("%s_profile_%s.json" % (ticker, period))
+    else:
+        pack, out = None, rep_dir / ("%s_profile_annual.json" % ticker)
+    c = RP.choose(requested, RP.recommend(mode, pack, RP.load_cfg(JS)))
+    print(RP.plan_text(c))
+    RP.save(out, c, {"ticker": ticker, "mode": mode, "quarter": period, "saved": datetime.now().isoformat(timespec="seconds")})
+    print("  saved %s" % out)
+    return 0
+
+
 # ------------------------------------------------------------------ CLI
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -130,7 +153,11 @@ def main(argv=None):
     ap.add_argument("--version")
     ap.add_argument("--auto", action="store_true")
     ap.add_argument("--force", action="store_true", help="annual: run although the gate says not due (owner's call)")
-    ap.add_argument("cmd", choices=("data", "check", "render", "publish", "status"))
+    ap.add_argument("--allow-issues", action="store_true",
+                    help="annual factory render: render although check has issues (listed in section 9) - owner's call")
+    ap.add_argument("--profile", default="auto", choices=("auto",) + RP.ORDER,
+                    help="run class: auto (recommended) | lite | medium | full - see run_profile.py")
+    ap.add_argument("cmd", choices=("data", "check", "render", "publish", "status", "plan"))
     a = ap.parse_args(argv)
     T = a.ticker.upper()
     sdir = Path(a.stock_dir) if a.stock_dir else WORK / T
@@ -147,12 +174,17 @@ def main(argv=None):
             return 2 if res["status"] == "STOP" else 0
         if a.cmd == "publish":
             return publish_quarterly(T, per)
+        if a.cmd == "plan":
+            return plan("quarterly", T, per, a.profile, sdir)
         cmd = [sys.executable, "-X", "utf8", HERE / "quarterly.py", a.cmd, "--ticker", T, "--quarter", a.quarter, "--stock-dir", sdir]
         if a.cmd != "data" and a.narrative:
             cmd += ["--narrative", a.narrative]
         if a.cmd == "render":
             cmd += (["--auto"] if a.auto else []) + (["--version", a.version] if a.version else [])
-        return run(cmd)
+        rc = run(cmd)
+        if a.cmd == "data" and rc == 0:
+            plan("quarterly", T, per, a.profile, sdir)
+        return rc
 
     # annual
     if a.cmd == "publish":
@@ -164,6 +196,9 @@ def main(argv=None):
         print("  " + w)
     if a.cmd == "status":
         return 0 if ok else 3
+    if a.cmd == "plan":
+        plan("annual", T, None, a.profile, sdir)
+        return 0 if ok else 3
     if not ok and not a.force:
         print("STOP: Mode 1 not due. Use --mode quarterly, or --force if the owner asks for an annual run now.")
         return 3
@@ -174,6 +209,7 @@ def main(argv=None):
         cmd += ["--narrative", a.narrative]
     if a.cmd == "render":
         cmd += (["--auto"] if a.auto else []) + (["--version", a.version] if a.version else [])
+        cmd += ["--allow-issues"] if a.allow_issues else []
     return run(cmd)
 
 

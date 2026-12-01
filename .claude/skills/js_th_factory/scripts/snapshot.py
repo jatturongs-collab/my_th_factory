@@ -27,24 +27,25 @@ import argparse, glob, json, os, re, statistics, sys
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-def _require_ai_root():
-    """AI_ROOT is the ONE machine-wide setting: the folder that holds data/ and Thstock/ (Windows C:\ai, WSL /mnt/c/ai).
-    It is never guessed. If it is missing or wrong the run stops with a message; the agent must then ask the user."""
-    env = os.environ.get("AI_ROOT")
+def _require_roots():
+    """Shared data folders (owner 1 Dec 2569, C:\ai retired): js_config.json thstock_dir + sector_dir, read by
+    data_roots.py (env THSTOCK_DIR / SECTOR_DIR override). Never guessed: if one is missing the run stops and the agent
+    must ask the owner."""
+    import data_roots as DR
+    r = DR.roots()
     if any(a in ("-h", "--help") for a in sys.argv[1:]):
-        return env or ""
-    why = None
-    if not env:
-        why = "the environment variable AI_ROOT is not set"
-    elif not os.path.isdir(os.path.join(env, "data")) or not os.path.isdir(os.path.join(env, "Thstock")):
-        why = "AI_ROOT=%r does not hold both data/ and Thstock/" % env
-    if why:
-        sys.exit("STOP: %s.\nDo NOT guess a folder. Ask the user which folder holds data/ and Thstock/ "
-                 "(normally C:\\ai on Windows, /mnt/c/ai in WSL), set AI_ROOT to it, then run again." % why)
-    return env
+        return r
+    miss = DR.missing(r)
+    if miss:
+        sys.exit("STOP: %s not found (%s).\nDo NOT guess a folder. Ask the owner, then fix thstock_dir / sector_dir in "
+                 "js_config.json (normally D:/data_lake/TH and D:/data_lake/etc/sectors) and run again."
+                 % (", ".join(miss), ", ".join("%s=%r" % (k, r.get(k)) for k in miss)))
+    return r
 
 
-AI_ROOT = _require_ai_root()
+_ROOTS = _require_roots()
+THSTOCK_DIR, SECTOR_DIR = _ROOTS.get("thstock_dir"), _ROOTS.get("sector_dir")
+AI_ROOT = os.environ.get("AI_ROOT") or None     # legacy, optional: only the hospital Jitta 10y file (data\Factsheet) reads it
 FS_CANDIDATES = [HERE]            # this skill ships the finance-sheet extractors in the same scripts/ folder
 FS_DIR = next((os.path.abspath(d) for d in FS_CANDIDATES if os.path.isfile(os.path.join(d, "build_finance_sheet.py"))), None)
 if FS_DIR:
@@ -55,7 +56,7 @@ try:
 except ImportError:          # pragma: no cover
     FN = None
 
-ROOT_CANDIDATES = [os.path.join(AI_ROOT, "Thstock")] if AI_ROOT else []
+ROOT_CANDIDATES = [THSTOCK_DIR] if THSTOCK_DIR else []
 
 CATEGORY_NAMES = {
     1: "Category 1: รพ.พรีเมียม/ผู้ป่วยต่างชาติ (Non-SSO)",
@@ -132,7 +133,7 @@ def tier(ch):
 
 # ------------------------------------------------------------------------------------------ inputs
 def find_root(explicit=None):
-    """Thstock folder: --root if given and it exists, else <AI_ROOT>/Thstock. No other guess."""
+    """Stocks folder: --root if given and it exists, else thstock_dir (js_config.json). No other guess."""
     if explicit:
         if os.path.isdir(explicit):
             return explicit
@@ -141,8 +142,18 @@ def find_root(explicit=None):
 
 
 def ai_root(sdir=None):
-    """The data root (holds data/, Thstock/, etc/): AI_ROOT, nothing else. `sdir` is accepted for old callers."""
+    """Legacy data root (env AI_ROOT) or None. Only the hospital Jitta 10y reader still uses it; callers handle None."""
     return AI_ROOT or None
+
+
+def sector_root(sdir=None):
+    """sector_dir (js_config.json, D:/data_lake/etc/sectors): <Sector>\ papers + sector data files."""
+    return SECTOR_DIR
+
+
+def thstock_root(sdir=None):
+    """thstock_dir (js_config.json, D:/data_lake/TH): the other stocks' folders."""
+    return THSTOCK_DIR
 
 
 def same_place(a, b):
@@ -160,23 +171,24 @@ def _js_work_root():
 
 
 def check_stock_dir(sdir):
-    """The stock folder must be <AI_ROOT>/Thstock/<T>. A copy elsewhere would mix its own data with the master's sector,
-    peer and factsheet data, so stop and ask instead of guessing."""
-    if not AI_ROOT:
+    """The stock folder must be <thstock_dir>/<T> or <work_root>/<T>. A copy elsewhere would mix its own data with the
+    master's sector, peer and factsheet data, so stop and ask instead of guessing."""
+    if not THSTOCK_DIR:
         return sdir
-    home = os.path.join(AI_ROOT, "Thstock")
+    home = THSTOCK_DIR
     work = _js_work_root()            # js_th_hospital: work\<T>\ built by lake_adapter.py is also allowed
     if work and same_place(os.path.dirname(os.path.abspath(sdir)), work):
         return sdir
     if not same_place(os.path.dirname(os.path.abspath(sdir)), home):
-        sys.exit("STOP: stock folder %r is not under %r. The skill reads sector, peer and factsheet data from AI_ROOT; a copy "
-                 "elsewhere would mix the two. Ask the user: run on the master folder, or change AI_ROOT." % (sdir, home))
+        sys.exit("STOP: stock folder %r is not under %r or work_root. The skill reads sector and peer data from "
+                 "thstock_dir / sector_dir; a copy elsewhere would mix the two. Ask the owner: use the work folder, or "
+                 "change js_config.json." % (sdir, home))
     return sdir
 
 
 def peers_root(sdir=None):
-    """The folder that holds the OTHER stocks' folders: <AI_ROOT>/Thstock."""
-    return os.path.join(AI_ROOT, "Thstock") if AI_ROOT else os.path.dirname(os.path.abspath(sdir))
+    """The folder that holds the OTHER stocks' folders: thstock_dir (js_config.json)."""
+    return THSTOCK_DIR or os.path.dirname(os.path.abspath(sdir))
 
 
 def ensure_inputs(sdir, ticker, rebuild=False, quiet=False):
@@ -184,6 +196,16 @@ def ensure_inputs(sdir, ticker, rebuild=False, quiet=False):
     rep = os.path.join(sdir, "report")
     os.makedirs(rep, exist_ok=True)
     fin = os.path.join(rep, "%s_financials.json" % ticker)
+    if os.path.isfile(fin):
+        try:
+            with open(fin, encoding="utf-8") as fh:
+                ext = json.load(fh).get("extractor")
+        except Exception:
+            ext = None
+        if ext == "extract_fs_lake.py":
+            # factory data: the hospital extractors would overwrite it / write <T>_mda.json (memory.md L23)
+            raise RuntimeError("STOP: %s was built by extract_fs_lake.py (factory) - use deepdive_factory / "
+                               "quarterly_factory, never the hospital ensure_inputs" % fin)
     raw = glob.glob(os.path.join(sdir, "md", "raw", "combined_*_all.md"))
     newest_raw = max((os.path.getmtime(f) for f in raw), default=0)
     if rebuild or not os.path.isfile(fin) or os.path.getmtime(fin) < newest_raw:
@@ -1695,7 +1717,7 @@ def papers(sdir, q_last, sector="Hospital", max_stock=10, max_sector=5):
     stock   <stock>/paper/_pack/: papers dated from 15 days before the quarter ended to 135 days after it (previews,
             result notes, the reviews before the next quarter's results). Dated papers only, so a back-dated
             report never sees a later one.
-    sector  <AI_ROOT>/data/sector/<sector>/_pack/: the newest papers of the 12 months up to the same end date.
+    sector  <sector_dir>/<sector>/_pack/: the newest papers of the 12 months up to the same end date.
     """
     y, q = qsplit(q_last)
     end = datetime(y, q * 3, 30 if q in (2, 3) else 31)
@@ -1712,7 +1734,7 @@ def papers(sdir, q_last, sector="Hospital", max_stock=10, max_sector=5):
         out["stock"] = [dict(e, path=os.path.join(folder, e["card"])) for e in sel[:max_stock]]
         out["stock_more"] = max(0, len(sel) - max_stock)
         out["stock_undated"] = [e.get("file") or e["card"] for e in idx if not e.get("date")]
-    sfolder = os.path.join(AI_ROOT, "data", "sector", sector)
+    sfolder = os.path.join(SECTOR_DIR, sector)
     sidx = _paper_index(sfolder)
     if sidx:
         out["sector_index"] = os.path.join(sfolder, "_pack", "INDEX.md")

@@ -1,6 +1,19 @@
 {
  "work_root": "D:/.AI/my_project/my_th_factory/work",
  "reports_root": "D:/.AI/my_project/my_th_factory/reports",
+ "thstock_dir": "D:/data_lake/TH",
+ "sector_dir": "D:/data_lake/etc/sectors",
  "nlm_max_parallel": 3,
- "note": "Forked from js_th_hospital 26 Nov 2569. AI_ROOT (env) stays C:\\ai for sector, peer and factsheet data; stock folders may live under work_root. Fiscal year-end month per stock: mydata_bot config/fiscal_year_end.csv (read by fiscal.py, phase 2)."
+ "note": "Forked from js_th_hospital 26 Nov 2569. Owner 1 Dec 2569: C:\\ai / AI_ROOT retired - shared data comes from thstock_dir (other stocks, peers) and sector_dir (sector papers + data files), read by scripts/data_roots.py (env THSTOCK_DIR / SECTOR_DIR override). Fiscal year-end month per stock: mydata_bot config/fiscal_year_end.csv (fiscal.py).",
+ "profiles": {
+  "gpm_pt": 0.03,
+  "escalate_codes": [],
+  "note": "DRAFT - owner approves. Run class triggers (run_profile.py): kill criterion Breached -> full, Watch -> medium; |GPM change| >= gpm_pt (QoQ or YoY) -> medium; INTEGRITY codes in escalate_codes -> medium; annual -> full."
+ },
+ "number_tolerance": {
+  "enabled": false,
+  "amt_rel": 0.01,
+  "pct_pt": 0.1,
+  "note": "OFF pending owner decision (30 Nov 2569). The check only asks 'is this number somewhere in the data pack / FACTS', not 'is it the right figure'. Measured on TMW (448 amounts): wrong numbers 2-10% off pass 6% exact, 37% at 0.2%, 66% at 0.5%, 86% at 1%. Failed numbers now show the nearest pack value instead (render_quarterly.nearest_hint). Set enabled: true only if the owner accepts that risk."
+ }
 }

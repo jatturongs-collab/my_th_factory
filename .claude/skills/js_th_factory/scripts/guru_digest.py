@@ -30,9 +30,11 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("ticker"); ap.add_argument("--stamp"); ap.add_argument("--market", default="TH")
     a = ap.parse_args()
     root = Path(CFG["data_lake_dir"]) / a.market / a.ticker.upper() / "references" / "guru"
-    if not root.is_dir():
-        sys.exit("no guru folder: %s" % root)
-    for g in sorted(p for p in root.iterdir() if p.is_dir()):
+    gurus = sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+    if not gurus:                               # say it plainly - a reclassified guru must not vanish silently (L30)
+        print("no guru for %s (%s has no guru folder) - nothing to digest" % (a.ticker.upper(), root))
+        return
+    for g in gurus:
         files, dg = sources(g), g / "DIGEST.md"
         now = sha(files)
         if a.stamp == g.name:
