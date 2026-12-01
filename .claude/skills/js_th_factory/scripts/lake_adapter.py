@@ -23,6 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import lake_gap as GAP  # noqa: E402
+import intake_user_inputs as INTAKE  # noqa: E402
 CFG = json.loads(Path(r"D:\.AI\mydata_bot\config\config.json").read_text(encoding="utf-8"))
 JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
 LAKE, THSTOCK = Path(CFG["data_lake_dir"]), Path(CFG["thstock_dir"])
@@ -216,6 +217,14 @@ def main():
     t = a.ticker.upper()
     if a.publish:
         return publish(t)
+
+    # S0 Step 0: Auto-intake user inputs (optional files)
+    print("== Checking user inputs for %s\n" % t)
+    intake_results = INTAKE.intake_user_inputs(t, a.market)
+    for file_type, status in intake_results.items():
+        print("   %s  %s" % (f"{file_type:20}", status))
+    print()
+
     lake = LAKE / a.market / t
     if not lake.is_dir():
         sys.exit("STOP: %s is not in the data lake. Ask the owner." % lake)
@@ -234,7 +243,7 @@ def main():
     print("   LAKE GAP: %d item(s) from outside the lake (%s) -> %s" % (len(rows), GAP.summary(rows), where))
     if rows:
         print("   show the owner (the S0 ledger prints it) before writing; the owner fixes the fetch chain")
-    print("   next: set AI_ROOT=C:\\ai  then  deepdive.py data --stock-dir \"%s\" --ticker %s" % (job.root, t))
+    print("   next: deepdive.py data --stock-dir \"%s\" --ticker %s" % (job.root, t))
 
 
 if __name__ == "__main__":

@@ -41,6 +41,14 @@ FACTORY_ITEMS = [("rev_sales", "รายได้จากการขาย"),
                  ("cash", "เงินสด"), ("st_invest", "เงินลงทุนระยะสั้น / เงินฝากประจำ"),
                  ("rev_dom", "รายได้ในประเทศ"), ("rev_exp", "รายได้ส่งออก"), ("shares_out", "จำนวนหุ้น")]
 FACTORY_FLAGS = ("CONFLICT", "RESTATED", "TIE FAIL", "NOTE TIE", "CORE FX")
+# group filer (HTECH, financials.json group: true): NCI split shown so owners' profit is never compared with group-wide core
+GROUP_LABELS = {"np_owners": "กำไรสุทธิส่วนของบริษัทใหญ่",
+                "core_np": "กำไรปกติทั้งกลุ่ม ก่อนหัก NCI (core, คำนวณโดย extractor; ไม่เทียบกับกำไรส่วนบริษัทใหญ่)"}
+GROUP_AFTER = {"np_owners": [("np", "กำไรสุทธิทั้งกลุ่ม (รวม NCI)"), ("np_nci", "กำไรส่วนของ NCI")],
+               "exp_rm": [("exp_purchase_fg", "ซื้อสินค้าสำเร็จรูป (ค่าใช้จ่ายตามลักษณะ; ต้นทุนหลักของส่วนงานนำเข้า)")],
+               "core_np": [("impairment", "ด้อยค่าค่าความนิยม ก่อนภาษี (ตัดออกจาก core เต็มจำนวน)")],
+               "cash": [("equity_owners", "ส่วนของผู้ถือหุ้นบริษัทใหญ่"), ("equity_nci", "ส่วนได้เสียที่ไม่มีอำนาจควบคุม (NCI)"),
+                        ("div_paid", "เงินปันผลจ่าย (บริษัท)"), ("div_nci", "เงินปันผลจ่ายให้ NCI โดยบริษัทย่อย")]}
 HOSPITAL_FLAGS = ("CONFLICT", "RESTATED", "TIE FAIL")
 KEEP = "## เพิ่มจาก NotebookLM"
 
@@ -75,7 +83,9 @@ def items_for(d):
             for sid, name in sorted(d.get("segments", {}).items()):
                 out.append((sid + key[4:], "%s: %s" % (label, re.sub(r"^ส่วนงาน(ผลิตและจำหน่าย)?", "", name))))
         else:
-            out.append((key, label))
+            out.append((key, GROUP_LABELS.get(key, label) if d.get("group") else label))
+            if d.get("group"):
+                out += GROUP_AFTER.get(key, [])
     return out
 
 

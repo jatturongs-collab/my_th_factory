@@ -115,6 +115,7 @@ class Facts:
         # factory (extract_fs_lake.py): one-off = np - core_np = unrealised FX after tax (owner 26 Nov 2569); owner
         # one_offs from the assumptions are added on top below
         self.factory = is_factory(fin, asm)
+        self.group = bool(fin.get("group"))          # group filer (HTECH): consolidated columns, NCI rows kept
         if self.factory:
             for k, v in fin["facts"].items():
                 e, key, per = k.split("|")
@@ -164,6 +165,9 @@ class Facts:
                 if fl is None and fc is None:
                     return None, None
                 return -abs(fl or 0.0) + (fc or 0.0), "; ".join(x for x in (sl and "ผลเสียหาย: " + sl, sc and "เงินชดเชย: " + sc) if x)
+            if key in ("fx_exp", "gw_imp"):
+                # inside the statement's total expenses (HTECH): FX loss row, goodwill impairment - as printed (expense +)
+                return r(ent, {"fx_exp": "fx_loss", "gw_imp": "impairment"}[key], per)
             if key == "div_inc":
                 return (0.0, "no dividend income line") if r(ent, "rev_sales", per)[0] is not None else (None, None)
             if key == "equity_owners":
@@ -198,6 +202,9 @@ class Facts:
             return (abs(v), s) if v is not None else (None, None)
         if key == "fin":
             v, s = r(ent, "fin_cost", per)
+            if v is not None and self.factory:
+                # factory facts keep expenses negative; a derived quarter can be a credit (HTECH Q4/2567: FY 6.72 < 9M 7.70)
+                return -v, s
             return (abs(v), s) if v is not None else (None, None)
         if key == "tax":
             pbt, s1 = r(ent, "pbt", per); np_, s2 = r(ent, "np", per)
@@ -441,7 +448,7 @@ class Tab:
 
 # Rows that may legitimately be empty (no line item in the filing) -> treated as 0 in arithmetic
 OPTIONAL_ROWS = {"fin_inc", "assoc", "one_off", "div_inc", "ecl", "eq_nci", "debt", "lease", "nci", "st_inv", "fin", "other", "elim", "sso",
-                 "fx_unreal", "fire_gl"}
+                 "fx_unreal", "fire_gl", "fx_exp", "gw_imp"}
 
 # =============================================================================
 # Row specifications
@@ -578,10 +585,19 @@ FACTORY_LABELS = {
 }
 FACTORY_DROP = {"ecl", "ecl_pct", "eq_nci"}
 # EBIT keeps the fire one-off (it is inside the statement's operating profit) but total revenue does not
-FACTORY_FORMULA = {"ebit": "[total_rev]-[cogs]-[sga]+N([fire_gl])"}
+FACTORY_FORMULA = {"ebit": "[total_rev]-[cogs]-[sga]+N([fire_gl])-N([fx_exp])-N([gw_imp])"}
+# group filer (HTECH): consolidated statements with non-controlling interests
+FACTORY_GROUP_LABELS = {
+    "nci": "หัก ส่วนของผู้มีส่วนได้เสียที่ไม่มีอำนาจควบคุม (NCI)",
+    "np_owners": "กำไรสุทธิส่วนของผู้ถือหุ้นบริษัทใหญ่ (NP to Owners, งบการเงินรวม)",
+    "eq_owners": "ส่วนของผู้ถือหุ้นบริษัทใหญ่ (Equity to Owners)",
+    "rep_np": "งบฯ: กำไรสุทธิส่วนของบริษัทใหญ่ (Reported NP to Owners)",
+}
 FACTORY_AFTER = {
     "oth_inc": [{"id": "fire_gl", "label": "ผลเสียหาย (−) / เงินชดเชย (+) จากเพลิงไหม้ ก่อนภาษี (รายการครั้งเดียว ไม่รวมในรายได้อื่น)",
-                 "kind": "in", "key": "fire_gl", "lvl": 1}],
+                 "kind": "in", "key": "fire_gl", "lvl": 1},
+                {"id": "fx_exp", "label": "ขาดทุนจากอัตราแลกเปลี่ยน ในค่าใช้จ่าย (ก่อนภาษี; หักใน EBIT)", "kind": "in", "key": "fx_exp", "lvl": 1},
+                {"id": "gw_imp", "label": "ขาดทุนจากการด้อยค่าค่าความนิยม (ก่อนภาษี; หักใน EBIT)", "kind": "in", "key": "gw_imp", "lvl": 1}],
     "ebitda_m": [{"id": "fx_unreal", "label": "กำไร(ขาดทุน)จากอัตราแลกเปลี่ยนที่ยังไม่เกิดขึ้น ก่อนภาษี (งบกระแสเงินสด)",
                   "kind": "in", "key": "fx_unreal_pl", "lvl": 1},
                  {"id": "fx_mda", "label": "กำไร(ขาดทุน)จากอัตราแลกเปลี่ยนรวม ก่อนภาษี (MD&A — เฉพาะงวดที่ระบุ)",
@@ -595,17 +611,19 @@ FACTORY_AFTER = {
 }
 
 
-def factory_rows():
+def factory_rows(group=False):
     out = []
     for spec in statement_rows(False):
         if isinstance(spec, tuple):
             out.append(("section", spec[1].replace("Memo: EBITDA & Credit Loss", "Memo: EBITDA & FX")))
             continue
-        if spec["id"] in FACTORY_DROP:
+        if spec["id"] in FACTORY_DROP and not (group and spec["id"] == "eq_nci"):
             continue
         s = dict(spec)
         if s["id"] in FACTORY_LABELS:
             s["label"] = FACTORY_LABELS[s["id"]]
+        if group and s["id"] in FACTORY_GROUP_LABELS:
+            s["label"] = FACTORY_GROUP_LABELS[s["id"]]
         if s["id"] in FACTORY_FORMULA:
             s["f"] = FACTORY_FORMULA[s["id"]]
         out.append(s)
@@ -617,7 +635,7 @@ def build_statement_tab(model, key, name, title, subtitle, cols, facts, ent, has
     t = model.sheet(key, name)
     t.title(title, subtitle)
     t.header(cols)
-    for spec in (factory_rows() if facts.factory else statement_rows(has_sso)):
+    for spec in (factory_rows(facts.group) if facts.factory else statement_rows(has_sso)):
         if isinstance(spec, tuple):
             t.section(spec[1])
             continue

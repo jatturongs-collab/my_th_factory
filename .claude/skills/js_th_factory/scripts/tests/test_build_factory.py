@@ -74,3 +74,15 @@ class TmwWorkbook(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GroupFilerRows(unittest.TestCase):
+    """HTECH: consolidated statements - NCI rows kept, FX loss + goodwill impairment inside EBIT (memory.md L28)."""
+    def test_group_rows_and_ebit(self):
+        import build_finance_sheet as B
+        g = {s["id"]: s for s in B.factory_rows(group=True) if isinstance(s, dict)}
+        single = {s["id"] for s in B.factory_rows() if isinstance(s, dict)}
+        self.assertIn("eq_nci", g)
+        self.assertNotIn("eq_nci", single)
+        self.assertIn("บริษัทใหญ่", g["np_owners"]["label"])
+        self.assertIn("-N([fx_exp])-N([gw_imp])", g["ebit"]["f"])

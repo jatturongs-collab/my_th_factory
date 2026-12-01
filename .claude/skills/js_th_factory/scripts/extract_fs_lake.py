@@ -43,7 +43,8 @@ WORK = Path(JS["work_root"])
 LABELS = {
     "IS": [
         ("rev_sales", [r"รายได้จากสัญญาที่ทำกับลูกค้า", r"รายได้จากการขาย", r"ขายสุทธิ", r"revenues? from contracts? with customers?",
-                       r"sales?( revenues?)?$", r"revenues? from sales"]),
+                       r"sales?( revenues?)?$", r"revenues? from sales",
+                       r"sales and services? income"]),
         # exact label only: UTP puts 'รายได้อื่น' as an empty heading over sub-items (fire compensation, อื่นๆ) and an
         # unlabelled subtotal - a prefix match glued the heading to the first sub-item (L28)
         ("other_income", [r"รายได้อื่น\s*(-\s*สุทธิ)?\s*$", r"รวมรายได้อื่น\s*$", r"other income\s*(,?\s*net)?\s*$", r"total other income"]),
@@ -52,28 +53,41 @@ LABELS = {
         ("cogs", [r"ต้นทุนขาย", r"ต้นทุนการขาย", r"cost of (sales|goods sold)"]),
         ("selling", [r"ค่าใช้จ่ายในการขาย", r"(ต้นทุน|ค่าใช้จ่าย)ในการจัดจำหน่าย", r"selling (and distribution )?expenses?", r"distribution costs?"]),
         ("admin", [r"ค่าใช้จ่ายในการบริหาร", r"administrative expenses?"]),
+        # HTECH: FX gain in the revenue section and FX loss in the expense section, two rows (fx_gl = gain - loss)
+        ("fx_gain", [r"กำไรจากอัตราแลกเปลี่ยน\s*$", r"gains? on exchange rates?\s*$",
+                     r"กำไร\s*\(ขาดทุน\)\s*จากอัตราแลกเปลี่ยน\s*$", r"gain \(loss\) on exchange rates?\s*$"]),
+        ("fx_loss", [r"ขาดทุนจากอัตราแลกเปลี่ยน\s*$", r"loss(es)? on exchange rates?\s*$"]),
         ("fx_gl", [r"(กำไร|ขาดทุน|\(กำไร\)|กำไร\s*\(ขาดทุน\)).*อัตราแลกเปลี่ยน", r"(gains?|loss(es)?).*exchange"]),
         ("other_exp", [r"ค่าใช้จ่ายอื่น", r"other expenses?"]),
         # UTP fire: loss FY-2565 inside operating profit, insurance compensation FY-2566 a sub-item of 'รายได้อื่น'
         # (still inside its unlabelled subtotal) - own keys so the workbook shows them as one row apart (L28)
         ("fire_loss", [r"ผลเสียหายจาก(ไฟไหม้|เพลิงไหม้)"]),
         ("fire_comp", [r"เงินชดเชยความเสียหายจาก(ไฟไหม้|เพลิงไหม้)"]),
+        # HTECH FY-2568: goodwill impairment inside operating profit - own key, flagged as a possible one-off for the owner
+        ("impairment", [r"ขาดทุนจากการด้อยค่า(ของ)?ค่าความนิยม", r"impairment loss on goodwill"]),
         ("total_exp", [r"รวมค่าใช้จ่าย", r"total expenses?"]),
-        ("op_profit", [r"กำไร(ขาดทุน)?\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"(profit|income) from operat", r"operating profit"]),
+        ("op_profit", [r"กำไร(ขาดทุน)?\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน",
+                       # HTECH: literal '(ขาดทุน)'; English files call operating profit 'from continuing operations'
+                       r"กำไร\s*\(ขาดทุน\)\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"profit \(loss\) from continuing operations", r"(profit|income) from operat", r"operating profit"]),
         ("fin_cost", [r"ต้นทุนทางการเงิน", r"finance costs?"]),
-        ("pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้", r"profit before (income )?tax"]),
+        ("pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้", r"กำไร\s*\(ขาดทุน\)\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้",
+                 r"profit \(loss\) before (corporate )?(income )?tax", r"profit before (income )?tax"]),
         # UTP '(ค่าใช้จ่าย) รายได้ภาษีเงินได้' must match before the OCI 'ภาษีเงินได้' row further down (L28)
         ("tax", [r"\(?(ค่าใช้จ่าย|รายได้)\)?\s*\(?(ค่าใช้จ่าย|รายได้)?\)?\s*ภาษีเงินได้\s*$", r"ภาษีเงินได้\s*$",
                  r"(income )?tax (expenses?|income)\s*$"]),
-        ("np", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*$", r"(net )?profit for the (period|year)\s*$"]),
+        ("np", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*$", r"กำไร\s*(\(ขาดทุน\))?\s*(สุทธิ)?\s*สำหรับ(งวด|ปี)\s*$",
+                r"profit \(loss\) for the (period|preriod|year)\s*$", r"(net )?profit for the (period|year)\s*$"]),
         ("total_ci", [r"กำไร(ขาดทุน)?เบ็ดเสร็จรวมสำหรับ", r"total comprehensive income"]),
-        ("eps", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*\(บาท\)", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*(\(บาท\))?\s*$", r"basic earnings per share \(baht\)"]),
+        # group filers (HTECH): profit split under 'การแบ่งปันกำไร' - first occurrence = profit, not comprehensive income
+        ("np_owners", [r"ส่วนที่เป็นของบริษัทใหญ่", r"(owners|equity holders) of the (parent|company)"]),
+        ("np_nci", [r"ส่วนที่เป็นของส่วนได้เสียที่ไม่มีอำนาจควบคุม", r"non-controlling interests?"]),
+        ("eps", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*\(บาท\)", r"กำไร\s*\(ขาดทุน\)\s*ต่อหุ้นขั้นพื้นฐาน", r"earnings per share \(unit", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*\(หน่วย", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*(\(บาท\))?\s*$", r"basic earnings per share \(baht\)"]),
     ],
     "BS": [
         ("cash", [r"เงินสดและรายการเทียบเท่าเงินสด", r"cash and cash equivalents"]),
         ("st_invest", [r"สินทรัพย์ทางการเงินหมุนเวียนอื่น", r"เงินลงทุนชั่วคราว", r"เงินฝากประจำ", r"other current financial assets",
                        r"short-term investments?", r"temporary investments?"]),
-        ("receivables", [r"ลูกหนี้การค้า", r"trade (accounts )?(and other )?receivables?"]),
+        ("receivables", [r"ลูกหนี้การค้า", r"trade (accounts )?(and other )?receivables?", r"trade and other current receivables"]),
         ("inventory", [r"สินค้าคงเหลือ", r"inventories"]),
         ("total_ca", [r"รวมสินทรัพย์หมุนเวียน", r"total current assets"]),
         ("ppe", [r"ที่ดิน\s*อาคาร\s*และอุปกรณ์", r"property,? plant and equipment"]),
@@ -84,28 +98,35 @@ LABELS = {
         ("total_assets", [r"รวมสินทรัพย์\s*$", r"total assets\s*$"]),
         ("payables", [r"เจ้าหนี้การค้า", r"trade (accounts )?(and other )?payables?"]),
         ("st_debt", [r"เงินเบิกเกินบัญชี", r"เงินกู้ยืมระยะสั้น", r"short-term (loans?|borrowings?)", r"bank overdrafts?"]),
-        ("lease_lt", [r"หนี้สินตามสัญญาเช่า\s*-?\s*สุทธิจาก", r"lease liabilities,? net of current"]),
+        ("lease_cur", [r"ส่วนของหนี้สินตามสัญญาเช่าที่ถึง"]),           # HTECH: two-line label (heading row + 'กำหนดชำระภายในหนึ่งปี')
+        ("lease_lt", [r"หนี้สินตามสัญญาเช่า\s*-?\s*สุทธิจาก", r"lease liabilities,? net of current", r"หนี้สินตามสัญญาเช่า\s*$", r"lease liabilities\s*$"]),
         ("lease_cur", [r"หนี้สินตามสัญญาเช่า\s*-?\s*ส่วนที่ถึงกำหนด", r"current portion of lease"]),
-        ("lt_debt_cur", [r"เงินกู้ยืมระยะยาว.*ส่วนที่ถึงกำหนด", r"current portion of long-term"]),
+        ("lt_debt_cur", [r"เงินกู้ยืมระยะยาว.*ส่วนที่ถึงกำหนด", r"current portion of long-term", r"ส่วนของหนี้สินระยะยาวที่ถึง"]),
         ("lt_debt", [r"เงินกู้ยืมระยะยาว", r"long-term (loans?|borrowings?)"]),
         ("total_cl", [r"รวมหนี้สินหมุนเวียน", r"total current liabilities"]),
         ("total_ncl", [r"รวมหนี้สินไม่หมุนเวียน", r"total non-current liabilities"]),
         ("total_liab", [r"รวมหนี้สิน\s*$", r"total liabilities\s*$"]),
         ("retained_unapp", [r"ยังไม่ได้จัดสรร", r"unappropriated"]),
+        ("equity_owners", [r"รวมส่วนของผู้ถือหุ้นบริษัทใหญ่", r"total (shareholders'? )?equity attributable"]),
+        ("equity_nci", [r"ส่วนได้เสียที่ไม่มีอำนาจควบคุม\s*$", r"non-controlling interests?\s*$"]),
         ("total_equity", [r"รวมส่วนของผู้ถือหุ้น\s*$", r"total (shareholders'? )?equity\s*$"]),
         ("total_le", [r"รวมหนี้สินและส่วนของผู้ถือหุ้น", r"total liabilities and (shareholders'? )?equity"]),
     ],
     "CF": [
-        ("cf_pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษี", r"profit before (income )?tax"]),
+        ("cf_pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษี", r"กำไร\s*\(ขาดทุน\)\s*ก่อน(ค่าใช้จ่าย)?ภาษี",
+                    r"profit \(loss\) before (corporate )?(income )?tax", r"profit before (income )?tax"]),
         ("cf_da", [r"ค่าเสื่อมราคา", r"depreciation"]),
         ("cf_fx_unreal", [r"(กำไร|ขาดทุน|\(กำไร\)).*อัตราแลกเปลี่ยน.*ยังไม่เกิดขึ้น", r"unrealised.*exchange"]),
         ("cfo", [r"(กระแส)?เงินสดสุทธิ\s*(ได้มาจาก|จาก|ใช้ไปใน|\(?ใช้ไปใน\)?)?\s*\(?(ใช้ไปใน)?\)?\s*กิจกรรมดำเนินงาน",
-                 r"net cash (flows? )?(from|provided by|generated from|\(used in\)) operating"]),
+                 r"net cash (flows? )?(from|provided by|generated from|\(used in\)) operating",
+                 r"เงินสดสุทธิ\s*ได้มา\s*\(ใช้ไป\)\s*(จาก|ใน)\s*กิจกรรมดำเนินงาน", r"net cash flows? from \(used in\) operating"]),
         ("capex_ppe", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*ที่ดิน\s*อาคาร", r"ซื้อที่ดิน\s*อาคาร",
-                       r"(เงินสด)?จ่าย(ซื้อ|ใน(การ)?ซื้อ)\s*สินทรัพย์ถาวร", r"(acquisition|purchase)s? of (property|plant)"]),
-        ("capex_intang", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*สินทรัพย์ไม่มีตัวตน", r"(acquisition|purchase)s? of intangible"]),
+                       r"(เงินสด)?จ่าย(ซื้อ|ใน(การ)?ซื้อ)\s*สินทรัพย์ถาวร", r"(acquisition|purchase)s? of (property|plant)",
+                       r"cash paid for fixed assets? acquisition"]),
+        ("capex_intang", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*สินทรัพย์ไม่มีตัวตน", r"(acquisition|purchase)s? of intangible", r"cash paid for intangible assets? acquisition"]),
         ("capex_mold", [r"ค่าแม่พิมพ์การผลิตรอตัดจ่าย", r"deferred (production )?mou?ld"]),
         ("cfi", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมลงทุน", r"net cash.*investing"]),
+        ("div_nci", [r"เงินปันผลจ่าย(จาก|โดย)?บริษัทย่อย", r"dividends? paid (by|from) subsidiar"]),
         ("div_paid", [r"เงินปันผลจ่าย", r"จ่ายเงินปันผล", r"dividends? paid"]),
         ("cff", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมจัดหาเงิน", r"net cash.*financing"]),
         ("capex_payable", [r"เจ้าหนี้จากการซื้อ(สินทรัพย์|ที่ดิน)", r"payables? (for|from) (the )?(purchase|acquisition)"]),
@@ -114,7 +135,7 @@ LABELS = {
 COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for st, rows in LABELS.items()}
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
-ZERO_IF_ABSENT = {"other_exp", "fire_loss", "fire_comp"}      # one-off rows that appear only in the period they happen (L28)
+ZERO_IF_ABSENT = {"other_exp", "fire_loss", "fire_comp", "impairment"}      # one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
          ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
@@ -154,7 +175,11 @@ def row_cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
-def values_of(cells, note_col=None):
+GROUP_RX = re.compile(r"(ข้อมูลทางการเงิน|งบการเงิน)รวม|consolidated", re.I)
+COMPANY_RX = re.compile(r"เฉพาะกิจการ|separate", re.I)
+
+
+def values_of(cells, note_col=None, group=False):
     """numeric cells after the label -> [current, prior] (or [current]); None when ambiguous.
     note_col = index of the 'หมายเหตุ' header cell of the block: a note-like number at or left of it is a note
     reference (rows are often shifted one cell, so a value can sit in the note column - only note-like ones go)."""
@@ -165,6 +190,13 @@ def values_of(cells, note_col=None):
             nums = kept
     while len(nums) > 2 and NOTE_RX.match(nums[0][1]):
         nums.pop(0)
+    if group:
+        # group filer: [group current, group prior, company current, company prior] -> the group pair (owner 1 Dec 2569)
+        while len(nums) > 4 and nums[-1][2] == 0:          # HTECH FY-2568 cash flow: stray trailing '0' cell
+            nums.pop()
+        if len(nums) == 4:
+            return [v for _, _, v in nums[:2]]
+        return None if len(nums) not in (0, 2) else [v for _, _, v in nums]
     if len(nums) == 3 and nums[1][2] == 0 and nums[0][2] != 0:
         nums.pop(1)                                         # '4896069608 | 0 | 4295864208' (TMW FY-2568 total L&E)
     if len(nums) > 2:
@@ -197,6 +229,8 @@ class Extractor:
     def __init__(self, ticker, table=None):
         self.t, self.table = ticker.upper(), table
         self.facts, self.flags = {}, []
+        self.group = False
+        self.orig = {}
         self.unmapped = defaultdict(int)
 
     def label_for(self, stmt, dur, end_d):
@@ -213,6 +247,14 @@ class Extractor:
 
     def put(self, key, v, src, rank):
         old = self.facts.get(key)
+        e, item, per = key.split("|")
+        if rank == 0:
+            self.orig.setdefault(per, set()).add(item)
+        elif self.group and old is None and per in self.orig and item not in self.orig[per]:
+            # the original filing of this period was read and has no such row: a later comparative shows it after a
+            # reclassification (HTECH 2025 filings split FX out of admin / other income) - the original filing wins
+            self.flags.append("RECLASS? %s: comparative-only %.3f (%s) skipped, original filing has no such row" % (key, v, src))
+            return
         tol = lambda a, b: abs(a - b) > max(0.002, abs(a) * 0.0005)
         if old is None or rank < old["rank"]:
             if old is not None and tol(old["v"], v):
@@ -267,10 +309,16 @@ class Extractor:
                 if blk["wait"] < 0:
                     blk = None
                 continue
+            if GROUP_RX.search(joined) and COMPANY_RX.search(joined):
+                blk["group"] = True
+                self.group = True
             nc = next((j for j, c in enumerate(cells) if re.fullmatch(r"หมายเหตุ|notes?", c, re.I)), None)
             if nc is not None:
                 blk["note_col"] = nc
                 continue
+            if not first and blk.get("group"):
+                # group filer: labels are indented into a later cell ('| | | รวมสินทรัพย์ | | 1822160547 ...')
+                first = la_norm(next((c for c in cells if c and parse_num(c) is None), ""))
             if not first:
                 # UTP: 'รายได้อื่น' heading (no figures), sub-items, then a subtotal row with no label = other income (L28)
                 if blk.get("oi_open") and blk["st"] == "IS":
@@ -279,7 +327,7 @@ class Extractor:
                     self.flags.append("OTHER INCOME from unlabelled subtotal %s:L%d" % (name, i + 1))
                 else:
                     continue
-            vals = values_of(cells, blk.get("note_col"))
+            vals = values_of(cells, blk.get("note_col"), blk.get("group", False))
             key = match(blk["st"], first)
             if blk["st"] == "IS":
                 if key == "other_income":
@@ -288,6 +336,8 @@ class Extractor:
                     blk["oi_open"] = False
             if key is None and pending and vals:
                 key = match(blk["st"], pending + " " + first)
+            elif blk.get("group") and pending and vals and match(blk["st"], pending) == "eps":
+                key = "eps"                     # HTECH: EPS heading row, figure on the owners-of-the-parent row below
             if vals is None:
                 if key:
                     self.flags.append("AMBIGUOUS ROW skipped %s:L%d %s: %s" % (name, i + 1, first, cells[1:]))
@@ -389,10 +439,14 @@ class Extractor:
             if fl or fc:
                 self.facts["%s|fire_core_pl|%s" % (e, p)] = {"v": fire, "rank": 2, "src": "derived: fire_loss + fire_comp (%s)" % (
                     "; ".join(x["src"] for x in (fl, fc) if x))}
+            # goodwill impairment (HTECH FY-2568) out of core, added back in full: not tax-deductible (owner 1 Dec 2569)
+            gi = g("impairment")
+            imp = gi["v"] if gi else 0.0
             self.facts["%s|core_np|%s" % (e, p)] = {
-                "v": v["v"] - (used + fire) * (1 - etr), "rank": 2,
-                "src": "derived: np - (fx_core_pl%s) x (1 - ETR %.4f); ETR = -tax/pbt; FX from %s" % (
-                    " + fire_core_pl" if fire else "", etr, "MD&A" if mda is not None else "cash flow (unrealised only)")}
+                "v": v["v"] - (used + fire) * (1 - etr) + imp, "rank": 2,
+                "src": "derived: np - (fx_core_pl%s) x (1 - ETR %.4f)%s; ETR = -tax/pbt; FX from %s" % (
+                    " + fire_core_pl" if fire else "", etr, " + goodwill impairment %.3f (no tax effect)" % imp if imp else "",
+                    "MD&A" if mda is not None else "cash flow (unrealised only)")}
 
     def core_fx_mixed(self):
         """flag fiscal years whose quarters and year-to-date use different FX sources (MD&A vs cash flow):
@@ -408,6 +462,35 @@ class Extractor:
                 if abs(s - tot["v"]) > 0.01:
                     self.flags.append("CORE FX mixed sources %s%d: quarters sum %.2f vs %s %.2f (MD&A level in some periods only)"
                                       % (lab, y, s, lab, tot["v"]))
+
+    def group_signs(self):
+        """group filer prints tax and finance cost as positive expenses; TMW/UTP keep them negative.
+        Flip only where the statement's own identity proves it (PBT - tax = NP; op + fin_inc - fin_cost = PBT)."""
+        if not self.group:
+            return
+        tol = lambda a, b: abs(a - b) <= max(0.002, abs(b) * 0.0005)
+        g = lambda key, p: self.facts.get("C|%s|%s" % (key, p))
+        for p in sorted({k.split("|")[2] for k in self.facts}):
+            pbt, tax, np_, op, fc, fi = (g(k, p) for k in ("pbt", "tax", "np", "op_profit", "fin_cost", "fin_inc"))
+            if pbt and tax and np_ and tax["v"] > 0 and tol(pbt["v"] - tax["v"], np_["v"]):
+                tax["v"], tax["src"] = -tax["v"], tax["src"] + " (sign: printed as expense, PBT - tax = NP)"
+            if pbt and op and fc and fc["v"] > 0 and tol(op["v"] + (fi["v"] if fi else 0) - fc["v"], pbt["v"]):
+                fc["v"], fc["src"] = -fc["v"], fc["src"] + " (sign: printed as expense, op + fin_inc - fin_cost = PBT)"
+
+    def fx_net(self):
+        """fx_gl = fx_gain - fx_loss where the statement shows them as two rows"""
+        for k in [k for k in self.facts if k.split("|")[1] in ("fx_gain", "fx_loss")]:
+            e, _, p = k.split("|")
+            if "%s|fx_gl|%s" % (e, p) in self.facts:
+                continue
+            gn, ls = self.facts.get("%s|fx_gain|%s" % (e, p)), self.facts.get("%s|fx_loss|%s" % (e, p))
+            self.facts["%s|fx_gl|%s" % (e, p)] = {"v": (gn["v"] if gn else 0.0) - (ls["v"] if ls else 0.0), "rank": 2,
+                                                  "src": "derived: fx_gain - fx_loss (%s)" % "; ".join(x["src"] for x in (gn, ls) if x)}
+
+    def flag_one_offs(self):
+        for k, v in self.facts.items():
+            if k.split("|")[1] == "impairment" and abs(v["v"]) > 0.0005:
+                self.flags.append("ONE-OFF %s %.3f in operating profit, excluded from core_np in full (owner 1 Dec 2569; %s)" % (k, v["v"], v["src"]))
 
     def single_entity_owners(self):
         """no NCI line in a company-only filing: np_owners = np (downstream scripts read np_owners)"""
@@ -427,8 +510,8 @@ class Extractor:
             per[p][key] = v["v"]
         checks = [("assets = liabilities + equity", "total_assets", ("total_liab", "total_equity")),
                   ("L&E total", "total_le", ("total_liab", "total_equity")),
-                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "other_income", "fin_inc")),
-                  ("cost lines = total expenses", "total_exp", ("cogs", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp")),
+                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "other_income", "fin_inc", "fx_gain")),
+                  ("cost lines = total expenses", "total_exp", ("cogs", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment")),
                   ("PBT + tax = NP", "np", ("pbt", "tax")),
                   ("current + non-current assets", "total_assets", ("total_ca", "total_nca")),
                   ("current + non-current liabilities", "total_liab", ("total_cl", "total_ncl"))]
@@ -446,6 +529,8 @@ class Extractor:
                     continue
                 if name.startswith("revenue") and "total_rev" in d and "rev_sales" not in d:
                     continue
+                if name.startswith("revenue") and self.group:
+                    parts = tuple(x for x in parts if x != "fin_inc")   # HTECH: finance income sits below operating profit
                 s = sum(d.get(x, 0) for x in parts)
                 self.tie_checked += 1
                 if abs(s - d[tot]) > 0.002:
@@ -478,7 +563,10 @@ def extract(ticker, lake_tdir, table=None, notes=True):
         ex.notes, ex.notes_files = N.run(ex, lake_tdir, table)
         import mda_fx                                  # MD&A FX levels for core profit (owner 26 Nov 2569)
         ex.mda_fx = mda_fx.run(ex, lake_tdir)
+    ex.group_signs()
     ex.derive_quarters()
+    ex.fx_net()
+    ex.flag_one_offs()
     ex.single_entity_owners()
     ex.core_profit()
     ex.core_fx_mixed()
@@ -491,7 +579,10 @@ def build_json(ex, files):
     quarters = sorted({k.split("|")[2] for k in fk if re.fullmatch(r"\d{4}Q[1-4]", k.split("|")[2])})
     years = sorted({int(k.split("|")[2][2:]) for k in fk if re.fullmatch(r"FY\d{4}", k.split("|")[2])})
     out = {"ticker": ex.t, "unit": "THB million (EPS in THB)", "generated": datetime.now().isoformat(timespec="seconds"),
-            "extractor": "extract_fs_lake.py", "entity_note": "C = the company's own statements (single entity when no group)",
+            "extractor": "extract_fs_lake.py",
+            "entity_note": ("C = consolidated group statements (group filer; company-only columns ignored, owner 1 Dec 2569)"
+                            if ex.group else "C = the company's own statements (single entity when no group)"),
+            "group": ex.group,
             "fiscal": {"fy_end_month": fiscal.fy_end_month(ex.t, ex.table),
                        "keys": "company label: Q2-2569 -> 2026Q2, FY-2568 -> FY2025 (BE year the fiscal year starts - 543)"},
             "source_files": [str(p) for p in files.values()] + [str(p) for p in (getattr(ex, "notes_files", None) or {}).values()],
