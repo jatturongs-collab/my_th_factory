@@ -217,4 +217,4 @@
 ---
 
 ### Pending (เจ้าของยังไม่ตัดสิน — ยังไม่ใช่บทเรียน)
-- (ว่าง — retro HTECH 1 ธ.ค. 2569 ตัดสินครบทุกข้อ)
+- HTECH leading indicator (1 ธ.ค. 2569): รายงานไตรมาสขึ้น "ยังไม่มีไฟล์ leading indicator" เพราะ `quarterly_factory.leading()` รู้จักแค่ `leading_cipa.py` (TMW); ข้อมูลอยู่ที่ `D:\.AI\my_project\dashboard\data\htech_leading.db` (Tab1 5-Signal Scorecard). ข้อเสนอ: `leading_dashboard.py <T>` อ่าน DB แบบอ่านอย่างเดียว → `HTECH_leading_<Q>.json` Tier 3 ตัวเลขดิบ ไม่ใช้ป้าย BULLISH/BEARISH (เกณฑ์ยังไม่อนุมัติ, L24), ตัดการ์ด 5 (งบ = Tier 1), backtest WDC/STX YoY vs รายได้ HTECH, ด่าน stale/FAILED. รอเจ้าของ: แก้การ์ด 1 (HS 84717020) ที่ฝั่ง dashboard/mydata_bot ก่อน
