@@ -70,17 +70,23 @@ def dps_by_fy(recs):
     return out
 
 
-def shares_on(data, d):
+def shares_on(data, d, after=False):
+    """-> (shares, src, assumed). Default: the factsheet row on or before the XD date (assumed False).
+    after=True, or no row before: the nearest row after the XD date, else data.info.listedShare (current) -
+    assumed True, the src says so (owner 2 Dec 2569: no share history -> use the factsheet and flag the source)."""
     rows = [(x.get("date", "")[:10], x.get("listedShare")) for x in data.get("company_highlights_trading") or []
             if x.get("listedShare")]
     rows = sorted(r for r in rows if r[0])
     before = [r for r in rows if d and r[0] <= d.isoformat()]
-    if before:
-        return float(before[-1][1]), "company_highlights_trading %s" % before[-1][0]
-    if rows:                    # XD older than every dated row: the current count may not apply - never guess
-        return None, "no listedShare on or before %s (oldest row %s)" % (d, rows[0][0])
+    later = [r for r in rows if d and r[0] > d.isoformat()]
+    if before and not after:
+        return float(before[-1][1]), "company_highlights_trading %s" % before[-1][0], False
+    if later:
+        return float(later[0][1]), "ASSUMED company_highlights_trading %s (after XD %s)" % (later[0][0], d), True
     v = (data.get("info") or {}).get("listedShare")
-    return (float(v), "info.listedShare (current)") if v else (None, "no listedShare")
+    if v:
+        return float(v), "ASSUMED info.listedShare (current, XD %s)" % d, True
+    return None, "no listedShare", True
 
 
 def _fact(fin, item, key):
@@ -105,24 +111,34 @@ def cross_check(recs, fin, data, t=None, table=None):
         _, q, be = fiscal.parse_period(per)
         paid = [r for r in recs if r["pay_period"] and fiscal.parse_period(r["pay_period"])[2] == be
                 and fiscal.parse_period(r["pay_period"])[1] <= q]
-        exp, parts = 0.0, []
-        for r in paid:
-            n, ssrc = shares_on(data, r["xdate"])
-            if n is None:
-                exp = None
-                break
-            exp += r["dps"] * n / 1e6
-            parts.append("%.4g x %.0f (%s)" % (r["dps"], n, ssrc))
         k = ytd_key(per)
         cash, csrc = _fact(fin, "div_paid", k)
-        row = {"pay_period": per, "ytd_key": k, "expected": None if exp is None else round(exp, 3),
-               "cash": cash, "cash_src": csrc, "how": " + ".join(parts)}
-        if exp is None:
-            row["status"] = "NO SHARES"
-        elif cash is None:
-            row["status"] = "NO CASH FIGURE"
-        else:
-            row["status"] = "OK" if abs(abs(cash) - exp) <= TOL * max(exp, 1e-9) else "DIV MISMATCH"
+        row = None
+        # k = 0: share count known at each XD; k > 0: the newest k XDs use the factsheet count after the XD (flagged)
+        for k_after in range(len(paid) + 1):
+            exp, parts, assumed = 0.0, [], False
+            for i, r in enumerate(paid):
+                n, ssrc, asm_ = shares_on(data, r["xdate"], after=i >= len(paid) - k_after)
+                if n is None:
+                    exp = None
+                    break
+                assumed |= asm_
+                exp += r["dps"] * n / 1e6
+                parts.append("%.4g x %.0f (%s)" % (r["dps"], n, ssrc))
+            cand = {"pay_period": per, "ytd_key": k, "expected": None if exp is None else round(exp, 3),
+                    "cash": cash, "cash_src": csrc, "how": " + ".join(parts), "shares_assumed": assumed}
+            if exp is None:
+                cand["status"] = "NO SHARES"
+            elif cash is None:
+                cand["status"] = "NO CASH FIGURE"
+            elif abs(abs(cash) - exp) <= TOL * max(exp, 1e-9):
+                cand["status"] = "OK SHARES ASSUMED" if assumed else "OK"
+            else:
+                cand["status"] = "DIV MISMATCH"
+            if row is None or (row["status"] != "OK" and cand["status"].startswith("OK")):
+                row = cand
+            if row["status"].startswith("OK"):
+                break
         out.append(row)
     return out
 
@@ -152,6 +168,49 @@ def write(t, lake_tdir=None, fin=None, out_dir=None, table=None):
     p = out_dir / ("%s_dividends.json" % t)
     p.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     return p, res
+
+
+def apply(fin, asm, rep_dir, t=None, table=None, warn=print):
+    """Readers' one entry point (workbook, tearsheet, deep-dive pack): put the factsheet DPS into the in-memory data.
+    fin["facts"] gets C|dps|FY<ce> (annual, by operation period) and C|dps_interim|<ce>Q<n> (operations ending
+    before the fiscal year end); asm["market"] dps_last_fy / dps_note = newest COMPLETE fiscal year (a dividend whose
+    operations end on the fiscal year end). Factsheet wins over the assumptions value (warns when they differ).
+    No <T>_dividends.json -> nothing changes (returns False)."""
+    t = (t or fin.get("ticker", "")).upper()
+    p = Path(rep_dir) / ("%s_dividends.json" % t)
+    if not p.is_file():
+        return False
+    res = json.loads(p.read_text(encoding="utf-8"))
+    facts = fin.setdefault("facts", {})
+    fy_tot, done = {}, set()
+    for r in res.get("records", []):
+        if not r.get("fy"):
+            continue
+        be = int(r["fy"][3:])
+        k = "FY%d" % (be - 543)
+        v, s = fy_tot.get(k, (0.0, []))
+        fy_tot[k] = (v + r["dps"], s + ["%.4g XD %s" % (r["dps"], r["xdate"])])
+        fy_end = fiscal.fy_window(t, be, table)[1].isoformat()
+        if r["op_end"] == fy_end:
+            done.add(k)
+        else:
+            _, q, qbe = fiscal.parse_period(r["op_period"])
+            facts["C|dps_interim|%dQ%d" % (qbe - 543, q)] = {"v": r["dps"], "src": "%s; XD %s" % (r["src"], r["xdate"])}
+    for k, (v, s) in fy_tot.items():
+        if k not in done:          # year still open (interim only): no annual DPS yet - interim row carries it
+            continue
+        facts["C|dps|%s" % k] = {"v": round(v, 6), "src": "%s: %s" % (res["factsheet"], " + ".join(s))}
+    if done:
+        last = max(done, key=lambda k: int(k[2:]))
+        mk = asm.setdefault("market", {})
+        new = round(fy_tot[last][0], 6)
+        old = mk.get("dps_last_fy")
+        if old is not None and abs(float(old) - new) > 1e-9:
+            warn("WARNING %s: assumptions dps_last_fy %s -> %s from %s (factsheet wins)" % (t, old, new, res["factsheet"]))
+        mk["dps_last_fy"] = new
+        mk["dps_note"] = "รวมปันผลจากผลประกอบการ %s (SET factsheet %s)" % (
+            fiscal.display(t, fiscal.from_key(last), table), res["factsheet"][:10])
+    return True
 
 
 def main(argv):

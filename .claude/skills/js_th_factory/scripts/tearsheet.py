@@ -500,6 +500,8 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     if assumptions is None:
         ap = rdir / ("%s_assumptions.json" % ticker)
         assumptions = json.loads(ap.read_text(encoding="utf-8")) if ap.is_file() else {}
+        import dividends_factsheet                     # DPS from the factsheet XD table (owner 2 Dec 2569)
+        dividends_factsheet.apply(fin, assumptions, rdir, ticker)
     today = today or date.today()
     qkeys = sorted(fin.get("quarters") or [])
     if not qkeys:
@@ -634,25 +636,30 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     last_full = ce if q == 4 else ce - 1                   # Q4 closes the year: the annual report's tearsheet ends there
     fy5 = ["FY%d" % y for y in range(last_full - 4, last_full + 1)]
     eps_a = [D.get("eps", k, "EPS")[0] for k in fy5]
-    # assumptions `dps_last_fy` = DPS of the newest fiscal year in financials.json (dps_note names it); never shifted
+    # DPS per fiscal year = C|dps|FY<ce> from dividends_factsheet.apply (factsheet XD table, by operation period);
+    # without it: assumptions `dps_last_fy` for the newest fiscal year only (dps_note names it); never shifted
     dps_fy = "FY%d" % max(fin.get("years") or [last_full])
     dps_a = []
     for k in fy5:
-        if k == dps_fy and mk.get("dps_last_fy") is not None:
-            dps_a.append(float(mk["dps_last_fy"]))
-        else:
-            dps_a.append(None)
-            D.gap("DPS รายปี (ไม่มีใน financials.json; มีเฉพาะปีล่าสุดใน assumptions)", k)
+        v = D.get("dps", k, gap=False)[0]
+        if v is None and k == dps_fy and mk.get("dps_last_fy") is not None:
+            v = float(mk["dps_last_fy"])
+        dps_a.append(v)
+        if v is None:
+            D.gap("DPS รายปี (ไม่มี XD ใน factsheet / ไม่มี <T>_dividends.json)", k)
     payout = [ratio(d, e) if d is not None and e and e > 0 else None for d, e in zip(dps_a, eps_a)]
     s7a = [dict(name="EPS", kind="bar", vals=eps_a, color=LBLUE, fmt=f_eps),
            dict(name="DPS", kind="bar", vals=dps_a, color=GREEN, fmt=f_eps),
            dict(name="Payout", kind="line", vals=payout, color=ORANGE, axis="r", fmt=f_pct)]
     qcur = [qkey(ce, k) for k in range(1, q + 1)]
     eps_q = [D.get("eps", k, "EPS รายไตรมาส")[0] for k in qcur]
-    for k in qcur:
-        D.gap("DPS ระหว่างกาล (interim) รายไตรมาส", k)
+    # interim DPS sits in the quarter its operations end (factsheet XD; none declared = blank, not a gap)
+    dps_q = [D.get("dps_interim", k, gap=False)[0] for k in qcur]
+    if not any(k.startswith("C|dps|") for k in fin.get("facts", {})):
+        for k in qcur:
+            D.gap("DPS ระหว่างกาล (interim) รายไตรมาส", k)
     s7b = [dict(name="EPS (ไตรมาส)", kind="bar", vals=eps_q, color=LBLUE, fmt=f_eps),
-           dict(name="Interim DPS", kind="bar", vals=[None] * len(qcur), color=GREEN, fmt=f_eps)]
+           dict(name="Interim DPS", kind="bar", vals=dps_q, color=GREEN, fmt=f_eps)]
     # revenue share by fiscal quarter, average over the last 3 complete fiscal years
     full = [y for y in range(last_full, last_full - 7, -1) if all(D.get("rev_sales", qkey(y, k), gap=False)[0] is not None for k in range(1, 5))][:3]
     shares = []
@@ -833,6 +840,8 @@ def for_stock(stock_dir, ticker, quarter):
     fin = json.loads(fp.read_text(encoding="utf-8"))
     ap = rdir / ("%s_assumptions.json" % ticker)
     asm = json.loads(ap.read_text(encoding="utf-8")) if ap.is_file() else {}
+    import dividends_factsheet                         # DPS from the factsheet XD table (owner 2 Dec 2569)
+    dividends_factsheet.apply(fin, asm, rdir, ticker)
     page, gaps, meta = build(ticker, quarter, fin=fin, assumptions=asm)
     return {"page": page, "parts": meta["parts"], "css": embed_css(".ts"), "gaps": gaps, "quarter": meta["quarter"]}
 
