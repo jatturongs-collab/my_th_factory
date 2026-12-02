@@ -116,6 +116,12 @@ class Facts:
         # one_offs from the assumptions are added on top below
         self.factory = is_factory(fin, asm)
         self.group = bool(fin.get("group"))          # group filer (HTECH): consolidated columns, NCI rows kept
+        # TRT: service / construction-contract revenue lines besides sales -> own rows, GPM per line (owner 2 Dec 2569)
+        # TRT: derivative fair-value gain/loss + TFRS 9 impairment between operating profit and PBT (as printed, + gain)
+        self.has_nonop = self.factory and any(k.split("|")[1] in ("deriv_gl", "ecl_ifrs9") and v["v"]
+                                              for k, v in fin["facts"].items())
+        self.multi_rev = self.factory and any(k.split("|")[1] in ("rev_service", "rev_contract") and v["v"]
+                                              for k, v in fin["facts"].items())
         if self.factory:
             for k, v in fin["facts"].items():
                 e, key, per = k.split("|")
@@ -152,13 +158,20 @@ class Facts:
                 less = (fc or 0.0, " − เงินชดเชยเพลิงไหม้ (%s)" % sc if fc else "")
                 tr, s = r(ent, "total_rev", per); rs, _ = r(ent, "rev_sales", per)
                 if tr is not None and rs is not None:
-                    return tr - rs - less[0], f"รวมรายได้ − รายได้จากการขาย ({s}){less[1]}"
+                    ops = sum(r(ent, k, per)[0] or 0.0 for k in ("rev_service", "rev_contract"))
+                    lab = " − รายได้บริการ/สัญญาก่อสร้าง" if ops else ""
+                    return tr - rs - ops - less[0], f"รวมรายได้ − รายได้จากการขาย{lab} ({s}){less[1]}"
                 oi, s = r(ent, "other_income", per); ox, sx = r(ent, "other_exp", per)
                 if oi is None and ox is None:
                     return None, None
                 if ox is not None:
                     return (oi or 0.0) - abs(ox) - less[0], f"รายได้อื่น ({s}) − ค่าใช้จ่ายอื่น ({sx}){less[1]}"
                 return oi - less[0], f"{s}{less[1]}"
+            if key == "nonop_gl":
+                (a, sa), (b, sb) = r(ent, "deriv_gl", per), r(ent, "ecl_ifrs9", per)
+                if a is None and b is None:
+                    return None, None
+                return (a or 0.0) + (b or 0.0), "; ".join(x for x in (sa and "ตราสารอนุพันธ์: " + sa, sb and "ด้อยค่า TFRS 9: " + sb) if x)
             if key == "fire_gl":
                 # one-off fire items before tax, own row (owner 27 Nov 2569): loss (−) + insurance compensation (+)
                 (fl, sl), (fc, sc) = r(ent, "fire_loss", per), r(ent, "fire_comp", per)
@@ -611,7 +624,35 @@ FACTORY_AFTER = {
 }
 
 
-def factory_rows(group=False):
+MULTI_AFTER = {   # TRT (owner 2 Dec 2569): each revenue line on its own row, gross profit and GPM per line
+    "rev_hosp_pp": [{"id": "rev_svc", "label": "รายได้จากการให้บริการ (Service Revenue)", "kind": "in", "key": "rev_service", "lvl": 0},
+                 {"id": "rev_con", "label": "รายได้ตามสัญญาก่อสร้าง (Construction Contract Revenue)", "kind": "in", "key": "rev_contract", "lvl": 0},
+                 {"id": "rev_ops", "label": "รายได้จากการดำเนินงานรวม (ขาย + บริการ + สัญญาก่อสร้าง)", "kind": "f", "style": "sub",
+                  "guard": "rev_hosp", "f": "[rev_hosp]+N([rev_svc])+N([rev_con])"}],
+    "gpm": [{"id": "cogs_svc", "label": "หัก ต้นทุนการให้บริการ (Cost of Services)", "kind": "in", "key": "cogs_service", "lvl": 1},
+            {"id": "gp_svc", "label": "กำไรขั้นต้นจากการให้บริการ", "kind": "f", "style": "sub", "guard": "rev_svc",
+             "f": "IF([rev_svc]=\"\",\"\",N([rev_svc])-N([cogs_svc]))"},
+            {"id": "gpm_svc", "label": "อัตรากำไรขั้นต้น บริการ (GPM % Services)", "kind": "f", "fmt": "pct", "lvl": 2, "style": "ratio",
+             "f": "IFERROR([gp_svc]/[rev_svc],\"\")"},
+            {"id": "cost_con", "label": "หัก ต้นทุนตามสัญญาก่อสร้าง", "kind": "in", "key": "cost_contract", "lvl": 1},
+            {"id": "gp_all", "label": "กำไรขั้นต้นรวม (ขาย + บริการ + สัญญาก่อสร้าง)", "kind": "f", "style": "sub", "guard": "rev_hosp",
+             "f": "[gp]+N([gp_svc])+N([rev_con])-N([cost_con])"},
+            {"id": "gpm_all", "label": "อัตรากำไรขั้นต้นรวม (GPM % รวม)", "kind": "f", "fmt": "pct", "lvl": 2, "style": "ratio",
+             "f": "IFERROR([gp_all]/[rev_ops],\"\")"}],
+}
+MULTI_LABELS = {"rev_hosp": "รายได้จากการขาย (Sales Revenue)", "gp": "กำไรขั้นต้นจากการขาย (Gross Profit - Sales)",
+                "gpm": "อัตรากำไรขั้นต้น ขาย (GPM % Sales)", "sg_pct": "% ค่าใช้จ่ายในการขายต่อรายได้จากการดำเนินงานรวม",
+                "sa_pct": "% ค่าใช้จ่ายในการบริหารต่อรายได้จากการดำเนินงานรวม", "sga_pct": "% SG&A ต่อรายได้จากการดำเนินงานรวม"}
+MULTI_FORMULA = {"total_rev": "[rev_hosp]+N([rev_svc])+N([rev_con])+[div_inc]+[oth_inc]",
+                 "ebit": "[total_rev]-[cogs]-N([cogs_svc])-N([cost_con])-[sga]+N([fire_gl])-N([fx_exp])-N([gw_imp])"}
+MULTI_OPS_BASE = {"sg_pct", "sa_pct", "sga_pct", "dso"}    # ratios over all operating revenue, not sales only
+
+
+NONOP_ROW = {"id": "nonop", "label": "บวก(หัก) กำไร(ขาดทุน)จากตราสารอนุพันธ์ + กลับรายการ(ขาดทุน)ด้อยค่า TFRS 9 (ก่อนภาษี)",
+             "kind": "in", "key": "nonop_gl", "lvl": 1}
+
+
+def factory_rows(group=False, multi_rev=False, nonop=False):
     out = []
     for spec in statement_rows(False):
         if isinstance(spec, tuple):
@@ -626,7 +667,19 @@ def factory_rows(group=False):
             s["label"] = FACTORY_GROUP_LABELS[s["id"]]
         if s["id"] in FACTORY_FORMULA:
             s["f"] = FACTORY_FORMULA[s["id"]]
+        if multi_rev:
+            s["label"] = MULTI_LABELS.get(s["id"], s["label"])
+            s["f"] = MULTI_FORMULA.get(s["id"], s.get("f"))
+            if s["id"] in MULTI_OPS_BASE:
+                s["f"] = s["f"].replace("[rev_hosp]", "[rev_ops]")
+            if s.get("f") is None:
+                s.pop("f")
         out.append(s)
+        if nonop and s["id"] == "pbt":
+            s["f"] = s["f"] + "+N([nonop])"
+            out.insert(len(out) - 1, dict(NONOP_ROW))
+        if multi_rev:
+            out += MULTI_AFTER.get(s["id"], [])
         out += FACTORY_AFTER.get(s["id"], [])
     return out
 
@@ -635,7 +688,7 @@ def build_statement_tab(model, key, name, title, subtitle, cols, facts, ent, has
     t = model.sheet(key, name)
     t.title(title, subtitle)
     t.header(cols)
-    for spec in (factory_rows(facts.group) if facts.factory else statement_rows(has_sso)):
+    for spec in (factory_rows(facts.group, facts.multi_rev, facts.has_nonop) if facts.factory else statement_rows(has_sso)):
         if isinstance(spec, tuple):
             t.section(spec[1])
             continue

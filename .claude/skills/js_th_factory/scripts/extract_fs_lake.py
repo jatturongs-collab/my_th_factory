@@ -81,6 +81,9 @@ LABELS = {
                        # HTECH: literal '(ขาดทุน)'; English files call operating profit 'from continuing operations'
                        r"กำไร\s*\(ขาดทุน\)\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"profit \(loss\) from continuing operations", r"profit \(loss\) from operat",r"(profit|income) from operat", r"operating profit"]),
         ("fin_cost", [r"ต้นทุนทางการเงิน", r"finance costs?"]),
+        # TRT: between operating profit and PBT, as printed (+ gain / - loss); the impairment label spans two rows
+        ("deriv_gl", [r"(ผล)?(กำไร|ขาดทุน)\s*(\((กำไร|ขาดทุน)\))?\s*จากการเปลี่ยนแปลงมูลค่ายุติธรรม(ของ)?ตราสารอนุพันธ์"]),
+        ("ecl_ifrs9", [r"กลับรายการผลขาดทุนจากการด้อยค่า.*ฉบับที่\s*9"]),
         # TOG: share of associates between operating profit and PBT (workbook row 'assoc'); not the OCI share further down
         ("share_assoc", [r"ส่วนแบ่ง(?!.*เบ็ดเสร็จ).*(กำไร|ขาดทุน).*บริษัทร่วม", r"share of (profit|loss)( \((profit|loss)\))? from investments? in associate"]),
         ("pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้", r"กำไร\s*\(ขาดทุน\)\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้",
@@ -152,7 +155,7 @@ COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for s
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
 CASH_PAYMENTS = {"capex_ppe", "capex_intang", "capex_mold", "div_paid", "div_nci"}   # YTD can only grow (L32)
-ZERO_IF_ABSENT = {"rev_contract", "cost_contract", "fv_loss", "div_inc_is", "other_exp", "fire_loss", "fire_comp", "impairment", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
+ZERO_IF_ABSENT = {"deriv_gl", "ecl_ifrs9", "rev_contract", "cost_contract", "fv_loss", "div_inc_is", "other_exp", "fire_loss", "fire_comp", "impairment", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
          ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
@@ -595,6 +598,7 @@ class Extractor:
                   ("revenue lines = total revenue", "total_rev", ("rev_sales", "rev_service", "rev_contract", "other_income", "oth_misc", "div_inc_is", "fin_inc", "fx_gain", "fire_comp")),
                   ("cost lines = total expenses", "total_exp", ("cogs", "cogs_service", "cost_contract", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment", "fv_loss")),
                   ("PBT + tax = NP", "np", ("pbt", "tax")),
+                  ("op + finance + below-op = PBT", "pbt", ("op_profit", "fin_cost", "deriv_gl", "ecl_ifrs9")),
                   ("current + non-current assets", "total_assets", ("total_ca", "total_nca")),
                   ("current + non-current liabilities", "total_liab", ("total_cl", "total_ncl"))]
         for p, d in sorted(per.items()):
@@ -603,6 +607,8 @@ class Extractor:
                     continue
                 if name.startswith("PBT") and not all(x in d for x in parts):
                     continue
+                if name.startswith("op +") and not ("deriv_gl" in d or "ecl_ifrs9" in d) or name.startswith("op +") and                         not all(x in d for x in ("op_profit", "fin_cost")):
+                    continue                    # only stocks that print these lines (TRT); others carry assoc / finance income
                 if name.startswith("current +") and not all(x in d for x in parts):
                     # a subtotal row with no label (UTP Q1/Q2-2567 'รวมสินทรัพย์หมุนเวียน' blank) - not a mismatch,
                     # but say so: the check did not run for this period (L28)
