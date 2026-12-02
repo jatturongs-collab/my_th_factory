@@ -13,9 +13,9 @@ For each ticker it
 Output per ticker:  report/<T>_deepdive_prerun.md  (+ .json)
 Claude then reads ONLY that file plus the lines it points to, instead of whole One Reports / MD&A dumps.
 
-Usage (WSL, venv):
-  python3 deepdive_prerun.py RJH BH NTV EKH RPH --root "/mnt/c/ai/Thstock"
-  python3 deepdive_prerun.py -f tickers.txt --no-data          # evidence + readiness only
+Usage (Windows):
+  python -X utf8 deepdive_prerun.py TMW UTP --root "D:/data_lake/TH"
+  python -X utf8 deepdive_prerun.py -f tickers.txt --no-data          # evidence + readiness only
 """
 import argparse, glob, hashlib, json, os, re, subprocess, sys
 from datetime import datetime
@@ -105,9 +105,11 @@ def readiness(sdir, t):
         n = S.load_json(nar)
         add("narrative: sector_view (ข้อ 1)", bool(n.get("sector_view")))
         add("narrative: expectation/valuation", bool(n.get("expectation")))
-    root = S.ai_root(sdir)                 # legacy env AI_ROOT or None (owner 1 Dec 2569: C:\ai retired)
-    jit = glob.glob(os.path.join(root, "data", "Factsheet", "factsheet_jitta_%s.json" % t)) if root else []
-    add("Jitta factsheet 10 ปี (ข้อ 2)", jit, "" if jit else "data/Factsheet/factsheet_jitta_%s.json" % t)
+    # Jitta factsheet: newest <lake>/TH/<T>/references/<date>_FACTSHEET_jitta-data.json (owner 2 Dec 2569; AI_ROOT retired)
+    ref = os.path.join(S.THSTOCK_DIR, t, "references") if S.THSTOCK_DIR else None
+    jit = sorted(glob.glob(os.path.join(ref, "*_FACTSHEET_jitta-data.json")))[-1:] if ref else []
+    add("Jitta factsheet 10 ปี (ข้อ 2)", jit,
+        os.path.basename(jit[0]) if jit else "ไม่พบ %s/*_FACTSHEET_jitta-data.json - แจ้งเจ้าของ" % (ref or "thstock_dir"))
     add("SET factsheet (ราคา/หุ้น)", [x for d in ("set/factsheet", "factsheet", "md/factsheets")   # same places as snapshot.py
                                        for x in glob.glob(os.path.join(sdir, d, "factsheet_set_%s.json" % t))])
     add("md/raw combined_*_all.md", glob.glob(os.path.join(sdir, "md", "raw", "combined_*_all.md")))

@@ -54,13 +54,15 @@ there is no `scripts/` folder next to this file, do this before step 1, and do n
 2. If the user's computer cannot be reached, stop and say so. Ask the user to open the chat in the desktop app on
    that computer; do not build the model another way.
 
-Master location of this skill on the user's computer:
-`C:\ai\.agents\skills\thai-hospital-finance-sheet` (WSL
-`/mnt/c/ai/.agents/skills/thai-hospital-finance-sheet`; the root can be changed with the `AI_ROOT` environment variable).
-`C:\ai` is a junction to `G:\My Drive\00_AI_Project`: the two paths are the same folder, not two copies. A session
-usually has the `G:\My Drive\00_AI_Project` path connected; use whichever of the two it can reach, and do not ask the
-user to compare them. Sibling skills: `stock-snapshot` and
-`stock-deepdive` in the same folder. They reuse this skill's extractors (`extract_financials.py`, `extract_mda.py`) and the
+Data layout (owner 1 Dec 2569; the old C-drive `ai` root, its WSL mount, `AI_ROOT` and WSL steps are retired - never read or write them):
+stock data `D:\data_lake\TH\<T>\{filings,transcripts,references}`; factsheets = newest
+`D:\data_lake\TH\<T>\references\<date>_FACTSHEET_set-data.json` / `_jitta-data.json`; sector data
+`D:\data_lake\etc\sectors\<Sector>\`; leading series `D:\data_lake\TH\<T>\references\leading\` (TYPE LEADING).
+Scripts read the roots from `js_config.json` (`thstock_dir`, `sector_dir`, via `scripts/data_roots.py`) and
+`D:\.AI\mydata_bot\config\config.json`. Work and output stay in this project (`work\<T>\`, `reports\<T>\`).
+All scripts live in this skill's `scripts/`; run them on Windows with `python -X utf8`. A missing input = STOP and tell the owner.
+
+The snapshot and deep-dive steps reuse this skill's extractors (`extract_financials.py`, `extract_mda.py`) and the
 `Facts` definitions in `build_finance_sheet.py`, so a change here changes them too. After editing a label or a definition,
 re-run a snapshot for VIH and PR9 as a regression check.
 
@@ -68,15 +70,11 @@ The scripts need Python 3.8+ and `openpyxl`. If `import openpyxl`
 fails, use `pip install openpyxl` or set `PYTHONPATH=<stock_dir>/pylib`; VIH ships a copy there.
 LibreOffice is optional. It is used only for the cross-check in step 4.
 
-Paths: the user's stock folders are `C:\ai\Thstock\<TICKER>` (= `G:\My Drive\00_AI_Project\Thstock\<TICKER>`) on Windows. In WSL they are
-`/mnt/c/ai/Thstock/<TICKER>`. Quote paths,
-because they contain a space.
-
 ### Step 1: Extract statements (deterministic)
 
-```bash
-S="/mnt/c/ai/Thstock/VIH"
-python3 scripts/extract_financials.py --stock-dir "$S" --ticker VIH -o "$S/report/VIH_financials.json"
+```powershell
+$W = "D:\.AI\my_project\my_th_factory\work\TMW"
+python -X utf8 scripts/extract_financials.py --stock-dir "$W" --ticker TMW -o "$W\TMW_financials.json"
 ```
 
 - Inputs found automatically with `--stock-dir`:
@@ -183,9 +181,7 @@ Give the user the `.xlsx` and `.md` paths. Reply in the required format, briefly
 
 ## Batch / manual runs (no agent)
 
-The user has a standalone runner at `C:\ai\script\finance_sheet\claude\run_finance_sheet.py`
-(WSL `/mnt/c/ai/script/finance_sheet/claude`). It runs `python3 run_finance_sheet.py PR9`, several
-tickers, or `-f input1.txt`, and executes steps 1–4 for each ticker. Output goes to `Thstock/<TICKER>/report`.
+The old standalone runner under the retired script folder is not used or ported; run steps 1-4 with this skill's scripts.
 
 - It reuses `<T>_assumptions.json` when present.
 - Step "2b" runs `extract_mda.py` and adds the reconciled revenue-mix periods that are missing, so the Revenue tabs are filled without an agent.

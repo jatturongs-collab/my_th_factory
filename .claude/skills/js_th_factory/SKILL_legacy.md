@@ -3,6 +3,8 @@ name: thai-hospital-deepdive
 description: Deep-dive analysis of a SET-listed Thai hospital or medical stock (VIH, BCH, BDMS, CHG, RJH, PR9 ...) in one skill - extract the filings into a 10-tab Excel model, build the quarterly snapshot data layer, then write the 5-6 year K. Pop-style deep-dive (five business phases, K. Pop checklist, downside/upside value range) as versioned Markdown + HTML + workbook, every number sourced. Thai hospitals on SET only.
 ---
 
+> Historical - paths C:\ai / /mnt/c/ai retired 1 Dec 2569; see SKILL.md.
+
 # Thai Hospital Deep-Dive (SET only)
 
 One skill that replaces the chain `thai-hospital-finance-sheet` -> `stock-snapshot` -> `stock-deepdive`. All scripts live in

@@ -14,7 +14,7 @@ cannot find stays missing and is reported, never invented.
 
 Usage
 -----
-  python3 extract_financials.py --stock-dir "/mnt/c/ai/Thstock/VIH" --ticker VIH
+  python -X utf8 extract_financials.py --stock-dir "D:/data_lake/TH/UTP" --ticker UTP
   python3 extract_financials.py --files a.md b.md --ticker VIH -o VIH_financials.json
   python3 extract_financials.py --stock-dir ... --dump-labels      # show unmapped row labels
 

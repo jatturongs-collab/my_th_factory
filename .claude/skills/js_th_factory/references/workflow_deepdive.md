@@ -41,40 +41,21 @@ silently.
 - `references/deepdive_rules.md`: the COVID base-year rule, lifecycle rules, scorecard, peers and what never to estimate.
 - `assets/VIH_deepdive_narrative_example.json`: a complete narrative that passes `check`.
 
-It needs the sibling skills `stock-snapshot` (its data layer and renderer) and `thai-hospital-finance-sheet` (its extractors), in the same `skills` folder:
-
-- master: `C:\ai\.agents\skills\`
-- WSL: `/mnt/c/ai/.agents/skills/` (the root can be changed with the `AI_ROOT` environment variable)
-
-**The copy in the Claude account is this SKILL.md only, on purpose** (decided 7 Oct 2026): scripts, references and
-assets exist in one place, the master folder `C:\ai\.agents\skills\stock-deepdive` on the user's computer, so the two
-copies can never drift apart. When there is no `scripts/` folder next to this file, do this before step 1, and do not
-rewrite any script from memory:
-
-1. Take from the master `skills` folder: this skill's `scripts/*.py` (5 scripts: `deepdive.py`, `render_deepdive.py`,
-   `deepdive_extra.py`, `deepdive_workbook.py`, `deepdive_sector.py`), the sector file
-   `data/sector/Hospital/sector_trend.json`, `references/*` and `assets/*`; all of `stock-snapshot/scripts/` and
-   `stock-snapshot/references/`; and the five scripts of `thai-hospital-finance-sheet/scripts/`. With a shell on the
-   user's computer, run them there. Otherwise copy them into the working directory through the link to the user's
-   computer, together with the stock's input files, and run them in the workspace.
-2. Keep the three folders side by side (`skills/stock-deepdive/scripts/`, `skills/stock-snapshot/scripts/`,
-   `skills/thai-hospital-finance-sheet/scripts/`), so the scripts find each other.
-3. If the user's computer cannot be reached, stop and say so. Ask the user to open the chat in the desktop app on that
-   computer; do not build the report another way.
-
-`C:\ai` is a junction to `G:\My Drive\00_AI_Project`: the two paths are the same folder, not two copies. A session
-usually has the `G:\My Drive\00_AI_Project` path connected; use whichever it can reach, and do not ask the user to
-compare them.
-
-Stock folders are `C:\ai\Thstock\<T>` (WSL `/mnt/c/ai/Thstock/<T>`). Reports go to `<T>/report`.
+Data layout (owner 1 Dec 2569; the old C-drive `ai` root, its WSL mount, `AI_ROOT` and WSL steps are retired - never read or write them):
+stock data `D:\data_lake\TH\<T>\{filings,transcripts,references}`; factsheets = newest
+`D:\data_lake\TH\<T>\references\<date>_FACTSHEET_set-data.json` / `_jitta-data.json`; sector data
+`D:\data_lake\etc\sectors\<Sector>\`; leading series `D:\data_lake\TH\<T>\references\leading\` (TYPE LEADING).
+Scripts read the roots from `js_config.json` (`thstock_dir`, `sector_dir`, via `scripts/data_roots.py`) and
+`D:\.AI\mydata_bot\config\config.json`. Work and output stay in this project (`work\<T>\`, `reports\<T>\`).
+All scripts live in this skill's `scripts/`; run them on Windows with `python -X utf8`. A missing input = STOP and tell the owner.
 
 ## Workflow
 
 ### Step 1: Data pack and digest
 
-```bash
-S="/mnt/c/ai/Thstock/VIH"
-python3 scripts/deepdive.py data --stock-dir "$S" --ticker VIH
+```powershell
+$W = "D:\.AI\my_project\my_th_factory\work\TMW"
+python -X utf8 scripts/deepdive.py data --stock-dir "$W" --ticker TMW
 ```
 
 This re-runs the extractors if `md/raw` is newer than the JSON files. The digest (~4k tokens) shows:
@@ -196,9 +177,9 @@ Give the paths and reply with:
 
 ## Batch / no-agent runs
 
-`python3 scripts/deepdive.py run VIH PR9` (or `-f input1.txt`, `--root <Thstock>`) writes each report with an automatic narrative built from the numbers only. The capacity, guidance, macro and roadmap sections then say "ต้องอ่านเอกสาร".
+`python3 scripts/deepdive.py run VIH PR9` (or `-f input1.txt`, `--root D:\data_lake\TH`) writes each report with an automatic narrative built from the numbers only. The capacity, guidance, macro and roadmap sections then say "ต้องอ่านเอกสาร".
 
-The user's runner `C:\ai\script\stock_deepdive\claude\run_stock_deepdive.py` wraps this command.
+(The old runner under the retired script folder is not used or ported; call the script above directly.)
 
 ## Report sections
 
