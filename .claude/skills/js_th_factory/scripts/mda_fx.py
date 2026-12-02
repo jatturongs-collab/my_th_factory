@@ -87,6 +87,15 @@ def line_of(text, folded_pos):
     return None
 
 
+def _with_fx(ex, line, fx, key):
+    """the line an FX level may sit in; a restated statement that shows FX on its own row (L43, HTECH 2024 in the 2025
+    comparatives) -> that row counts too, so the MD&A level is not wrongly skipped"""
+    a, b = ex.facts.get("C|%s|%s" % (line, key)), ex.facts.get("C|%s|%s" % (fx, key))
+    if a is None or b is None:
+        return a
+    return {"v": abs(a["v"]) + abs(b["v"]) if line == "admin" else a["v"] + b["v"]}
+
+
 def run(ex, tdir):
     """put C|fx_mda|<ytd> facts into the Extractor; returns [(period, value, src, status)]"""
     report = []
@@ -98,8 +107,8 @@ def run(ex, tdir):
         key = ytd_key(per)
         for v, pos, note in found:
             src = "%s:L%s MD&A%s" % (path.name, line_of(text, pos), " (%s)" % note if note else "")
-            oi = ex.facts.get("C|other_income|%s" % key)
-            ad = ex.facts.get("C|admin|%s" % key)
+            oi = _with_fx(ex, "other_income", "fx_gain", key)
+            ad = _with_fx(ex, "admin", "fx_loss", key)
             if v >= 0 and (oi is None or v > oi["v"] + 0.01):
                 status = "SKIP gain %.2f > other income %s of %s" % (v, oi and round(oi["v"], 2), key)
             elif v < 0 and (ad is None or -v > abs(ad["v"]) + 0.01):

@@ -188,3 +188,16 @@
 - **Why:** extractor จาก TMW/UTP อ่าน HTECH ได้ 0 facts; ป้ายหนี้สินตามสัญญาเช่า 2 บรรทัดทำให้เงินสดสุทธิ FY2568 ผิด (459.44 → 398.69 ลบ.)
 - **How:** ด้อยค่าค่าความนิยมตัดออกจาก core เต็มจำนวน (เจ้าของสั่ง), FX 2 แถว, ภาษี/ต้นทุนทางการเงินพิมพ์เป็นบวก, หมายเหตุภาษาอังกฤษ 2568–Q2/2569; UTP ได้ lease_lt เพิ่ม 22 งวด (`regress_extract.py` added) — financials.json และรายงาน UTP ที่ publish แล้วยังใช้ตัวเลขเดิม
 - **Case:** HTECH 1 ธ.ค. 2569 tie-out 0 / 244
+
+### L43 — ตัวเลขที่บริษัทปรับปรุงย้อนหลัง: ใช้ฉบับล่าสุด flag ไว้ | status: promoted → `extract_fs_lake.apply_restated` + `mda_fx._with_fx` + `preflight.py` ข้อ 12 + `tests/test_restated_latest.py` 2026-12-02
+- **Rule (เจ้าของ 2 ธ.ค. 2569):** หุ้นไทยปรับปรุงงบย้อนหลังเป็นปกติ ให้เลือกฉบับปรับปรุง = งบไตรมาส/ปีล่าสุดที่แสดงงวดนั้นเป็นตัวเปรียบเทียบ; กลัวผิดให้ flag/note ไว้กันลืม
+- **How:** แทนทั้งงวดพร้อมกัน (รวมแถวที่จัดประเภทใหม่ และแถวต้นฉบับที่ฉบับใหม่ไม่แสดง → 0) เฉพาะเมื่อ tie-out ของงวดนั้นยังผ่าน; เทียบด้วยค่าสัมบูรณ์ 0.0015 ลบ. (tolerance 0.05% เดิมซ่อนการปรับ 0.1 ลบ. บน 374 ลบ.); src เก็บค่าต้นฉบับ; ไตรมาสที่ลบกันข้ามฉบับ flag `MIXED VINTAGE`; MD&A FX เทียบกับ other_income + fx_gain เมื่องบฉบับใหม่แยกแถว FX
+- **Why:** กฎเดิม "ต้นฉบับชนะ" ทำให้ TRT มี flag 10+ ข้อรอเจ้าของ และ HTECH 2567 ไม่เห็นแถว FX ที่บริษัทแยกออกมาภายหลัง
+- **ผลตอน rebuild:** TMW 16 / UTP 22 / HTECH 40 ค่าเปลี่ยน, tie-out 0 ทุกตัว (TOG, TRT ด้วย); พบบั๊กเดิม: preflight ถือ `NOTE TIE` เป็น NOTE ไม่บล็อก → แก้แล้ว
+- **Case:** TRT FY2566 `ขาดทุนจากการด้อยค่าสินทรัพย์อื่น` 6.0 → ฉบับ FY2567 แสดงเป็นขาดทุนจากมูลค่ายุติธรรม 6.196; HTECH Q3-2567 admin 56.985 = admin 43.886 + FX 13.099 ในฉบับ Q3-2568
+
+### L41 — ชุดเอกสาร sector มาจากการเลือกของเจ้าของเท่านั้น; ไฟล์ broker ชื่อเดียวกัน = ฉบับเดียวกัน | status: promoted → `lake_gap.owner_sectors` / `papers_gap` + `lake_adapter.overlay` + `tests/test_lake_gap_l41.py` 2026-12-02
+- **Rule:** `lake_gap.py` อ่านโฟลเดอร์ sector จาก `reports\<T>\<T>_assumptions.json` `sectors` (ไม่เลือก = ไม่มีแถว sector); S0 คัดลอก `references\*_BROKER_*` ใน lake เข้า `work\<T>\paper\`; การจับคู่เอกสารเทียบชื่อไฟล์ก่อนเลข id
+- **Why:** lake_gap ตั้ง `SECTOR = "Hospital"` ตายตัว — TOG ได้บทวิเคราะห์ healthcare 8 ไฟล์ใน ledger; DAOL ไม่มีเลข id ในชื่อจึงจับคู่ไม่ได้และ Mode 1 มองไม่เห็น
+- **How:** แก้ `lake_gap.owner_sectors` / `papers_gap` + `lake_adapter.overlay` (1 ธ.ค. 2569); ยังไม่มีเทสต์ (เสนอเพิ่มตอน retro)
+- **Case:** TOG S0 1 ธ.ค. 2569 `work\TOG\_LAKE_GAP.md` 19 → 1 ข้อ

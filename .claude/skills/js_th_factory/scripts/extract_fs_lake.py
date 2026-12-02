@@ -48,9 +48,17 @@ LABELS = {
         # exact label only: UTP puts 'รายได้อื่น' as an empty heading over sub-items (fire compensation, อื่นๆ) and an
         # unlabelled subtotal - a prefix match glued the heading to the first sub-item (L28)
         ("other_income", [r"รายได้อื่น\s*(-\s*สุทธิ)?\s*$", r"รวมรายได้อื่น\s*$", r"other income\s*(,?\s*net)?\s*$", r"total other income"]),
+        # TRT: three operating revenue lines (sales / services / construction contracts) and their own cost lines (owner
+        # decides how the workbook shows them; the extractor keeps each line and ties them to the totals)
+        ("rev_service", [r"รายได้จากการให้บริการ\s*$", r"(revenues? from )?services?( revenues?| income)?\s*$"]),
+        ("rev_contract", [r"รายได้ตามสัญญาก่อสร้าง\s*$", r"(revenues? from )?construction contracts?\s*$"]),
+        ("div_inc_is", [r"เงินปันผลรับ\s*$", r"dividend income\s*$"]),
         ("fin_inc", [r"รายได้ทางการเงิน", r"ดอกเบี้ยรับ", r"finance income", r"interest income"]),
         ("total_rev", [r"รวมรายได้\s*$", r"total revenues?\s*$"]),
         ("cogs", [r"ต้นทุนขาย", r"ต้นทุนการขาย", r"cost of (sales|goods sold)"]),
+        ("cogs_service", [r"ต้นทุนการให้บริการ\s*$", r"cost of services?\s*$"]),
+        ("cost_contract", [r"ต้นทุนตามสัญญาก่อสร้าง\s*$", r"cost of construction contracts?\s*$"]),
+        ("fv_loss", [r"ขาดทุนจากการวัดมูลค่ายุติธรรมของสินทรัพย์ทางการเงิน\s*$"]),
         ("selling", [r"ค่าใช้จ่ายในการขาย", r"(ต้นทุน|ค่าใช้จ่าย)ในการจัดจำหน่าย", r"selling (and distribution )?expenses?", r"distribution costs?"]),
         ("admin", [r"ค่าใช้จ่ายในการบริหาร", r"administrative expenses?"]),
         # HTECH: FX gain in the revenue section and FX loss in the expense section, two rows (fx_gl = gain - loss)
@@ -73,6 +81,9 @@ LABELS = {
                        # HTECH: literal '(ขาดทุน)'; English files call operating profit 'from continuing operations'
                        r"กำไร\s*\(ขาดทุน\)\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"profit \(loss\) from continuing operations", r"profit \(loss\) from operat",r"(profit|income) from operat", r"operating profit"]),
         ("fin_cost", [r"ต้นทุนทางการเงิน", r"finance costs?"]),
+        # TRT: between operating profit and PBT, as printed (+ gain / - loss); the impairment label spans two rows
+        ("deriv_gl", [r"(ผล)?(กำไร|ขาดทุน)\s*(\((กำไร|ขาดทุน)\))?\s*จากการเปลี่ยนแปลงมูลค่ายุติธรรม(ของ)?ตราสารอนุพันธ์"]),
+        ("ecl_ifrs9", [r"กลับรายการผลขาดทุนจากการด้อยค่า.*ฉบับที่\s*9"]),
         # TOG: share of associates between operating profit and PBT (workbook row 'assoc'); not the OCI share further down
         ("share_assoc", [r"ส่วนแบ่ง(?!.*เบ็ดเสร็จ).*(กำไร|ขาดทุน).*บริษัทร่วม", r"share of (profit|loss)( \((profit|loss)\))? from investments? in associate"]),
         ("pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้", r"กำไร\s*\(ขาดทุน\)\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้",
@@ -144,7 +155,7 @@ COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for s
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
 CASH_PAYMENTS = {"capex_ppe", "capex_intang", "capex_mold", "div_paid", "div_nci"}   # YTD can only grow (L32)
-ZERO_IF_ABSENT = {"other_exp", "fire_loss", "fire_comp", "impairment", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
+ZERO_IF_ABSENT = {"deriv_gl", "ecl_ifrs9", "rev_contract", "cost_contract", "fv_loss", "div_inc_is", "other_exp", "fire_loss", "fire_comp", "impairment", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
          ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
@@ -160,6 +171,13 @@ NOTE_RX = re.compile(r"^[1-9]\d?(\.\d{1,2})?$")           # '2', '20', '20.3' (a
 
 
 NOTE_LIST_RX = re.compile(r"^\d{1,2}(\.\d{1,2})?(\s*,\s*\d{1,2}(\.\d{1,2})?)+$")   # '6, 8' / '17, 20' (note list)
+
+
+def is_note(cell, v):
+    """a note reference: '2', '20.3', or an Excel float of one ('2.1800000000000002' = 2.18)"""
+    if NOTE_RX.match(cell.strip()):
+        return True
+    return v is not None and 0 < v < 100 and abs(v * 100 - round(v * 100)) < 1e-6 and bool(NOTE_RX.match("%g" % v))
 
 
 def parse_num(cell):
@@ -201,6 +219,8 @@ def values_of(cells, note_col=None, group=False):
             nums = kept
     while len(nums) > (4 if group else 2) and NOTE_RX.match(nums[0][1]):
         nums.pop(0)                                         # group: 4 small values are figures (TOG finance income 64 | 114 | 899 | 126)
+    if group and len(nums) > 4 and is_note(nums[0][1], nums[0][2]):
+        nums = nums[1:]                                     # TRT EPS row: note '2.1800000000000002' then 4 figures
     if group and len(nums) > 4:
         # TOG: a stray '0' or a working-column figure sits in the cell right next to a real value (no blank cell between),
         # e.g. '2496963 | 0 | 2476017' or '630000000 | 573750000' - drop each value glued to the previous kept one
@@ -210,6 +230,14 @@ def values_of(cells, note_col=None, group=False):
                 kept.append(x)
         if len(kept) == 4:
             nums = kept
+    if group and len(nums) == 1 and is_note(nums[0][1], nums[0][2]):
+        return []                                           # TRT 'กำไร (ขาดทุน) ต่อหุ้นขั้นพื้นฐาน | 2.17' = heading + note no.
+    if group and len(nums) > 1 and is_note(nums[0][1], nums[0][2]) and all(v == 0 for _, _, v in nums[1:]):
+        nums = nums[1:]                                     # TRT '| ... | 7 | | 0 | | 0' = note 7, nil
+    if group and nums and all(v == 0 for _, _, v in nums):
+        return [0.0, 0.0]                                   # TRT '| | 0 | 0 | 0' = nil in every column
+    if group and len(nums) > 4:
+        nums = nums[:4]                                     # TRT: a working-column figure after the 4 statement columns
     if group:
         # group filer: [group current, group prior, company current, company prior] -> the group pair (owner 1 Dec 2569)
         while len(nums) > 4 and nums[-1][2] == 0:          # HTECH FY-2568 cash flow: stray trailing '0' cell
@@ -251,6 +279,8 @@ class Extractor:
         self.facts, self.flags = {}, []
         self.group = False
         self.orig = {}
+        self.restate = {}
+        self.comp_seen, self.item_st = {}, {}
         self.unmapped = defaultdict(int)
 
     def label_for(self, stmt, dur, end_d):
@@ -275,9 +305,20 @@ class Extractor:
         elif self.group and old is None and per in self.orig and item not in self.orig[per]:
             # the original filing of this period was read and has no such row: a later comparative shows it after a
             # reclassification (HTECH 2025 filings split FX out of admin / other income) - the original filing wins
-            self.flags.append("RECLASS? %s: comparative-only %.3f (%s) skipped, original filing has no such row" % (key, v, src))
+            # owner 2 Dec 2569 (L43): offered to apply_restated with the period's other restated lines; kept only when
+            # the whole period still ties out, else skipped and flagged RECLASS? as before
+            self.restate.setdefault(per, {})[key] = (v, src)
             return
         tol = lambda a, b: abs(a - b) > max(0.002, abs(a) * 0.0005)
+        if rank == 1:
+            self.comp_seen.setdefault((per, src.split(":")[0]), set()).add(item)
+        self.item_st[item] = getattr(self, "_st", None)
+        newer = old is not None and rank == 1 and old["rank"] == 0 and old["src"].split(":")[0] != src.split(":")[0]
+        if newer and abs(old["v"] - v) > 0.0015:      # absolute: a 0.1 restatement on a 374 line is still a restatement
+            # owner 2 Dec 2569 (L43): Thai filings restate - the latest filing's figure wins (whole period, see
+            # apply_restated); kept aside here so a partly restated period never mixes vintages
+            self.restate.setdefault(per, {})[key] = (v, src)
+            return
         if old is None or rank < old["rank"]:
             if old is not None and tol(old["v"], v):
                 self.flags.append("RESTATED? %s: %.3f (%s) vs %.3f (%s)" % (key, old["v"], old["src"], v, src))
@@ -311,6 +352,8 @@ class Extractor:
             mu = UNIT_RX.search(joined)
             if mu:
                 scale = UNIT_SCALE[mu.group(2).lower()]
+            elif joined.strip().lower() in UNIT_SCALE:
+                scale = UNIT_SCALE[joined.strip().lower()]   # TRT: a bare 'บาท' row (no 'หน่วย:') above the column header
             if blk is None:
                 continue
             if st:
@@ -367,8 +410,10 @@ class Extractor:
             if blk["st"] == "IS":
                 if key == "other_income":
                     blk["oi_open"] = vals == []
-                elif key not in (None, "rev_sales", "fire_comp"):   # compensation = a sub-item under the heading
+                elif key not in (None, "rev_sales", "fire_comp", "fx_gain", "div_inc_is"):   # sub-items under the heading
                     blk["oi_open"] = False
+                if key is None and blk.get("oi_open") and re.fullmatch(r"อื่น\s*ๆ|others?", first, re.I) and vals:
+                    key = "oth_misc"                # TRT: 'รายได้อื่น' heading, '- อื่นๆ' sub-item, no subtotal row
             if key is None and pending and vals:
                 key = match(blk["st"], pending + " " + first)
             elif blk.get("group") and pending and vals and match(blk["st"], pending) == "eps":
@@ -400,6 +445,7 @@ class Extractor:
                 self.flags.append("NO UNIT %s:L%d - block skipped" % (name, i + 1))
                 continue
             f = 1.0 if key in NO_SCALE else scale
+            self._st = blk["st"]
             for col, (lab, rank) in enumerate(((blk["cur"], 0), (blk["prior"], 1))):
                 if col < len(vals):
                     self.put("C|%s|%s" % (key, ce_key(lab)), vals[col] * f, "%s:L%d %s" % (name, i + 1, "current" if col == 0 else "comparative"), rank)
@@ -414,7 +460,7 @@ class Extractor:
         """3M flows missing -> from YTD: Q1 = 3M, Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = FY - 9M."""
         keys = {k.split("|")[1] for k in self.facts}
         years = {int(re.search(r"(\d{4})", k.split("|")[2]).group(1)) for k in self.facts}
-        flow_keys = [k for k in keys if any(k == kk for st in FLOW for kk, _ in LABELS[st]) or re.fullmatch(r"seg\d+_(rev|gp)|fx_mda", k)]
+        flow_keys = [k for k in keys if any(k == kk for st in FLOW for kk, _ in LABELS[st]) or re.fullmatch(r"seg\d+_(rev|gp)|fx_mda|oth_misc", k)]
         for key in flow_keys:
             if key == "eps":
                 continue
@@ -442,6 +488,11 @@ class Extractor:
                         # a cash payment cannot shrink from one YTD to the next: the quarter flips sign (memory.md L32)
                         self.flags.append("YTD DECREASE C|%s|%dQ%d: %s %.3f < %s %.3f (%s; %s)" % (
                             key, y, q, ["", "", "6M", "9M", "FY"][q], a["v"], ["", "", "Q1", "6M", "9M"][q], b["v"], a["src"], b["src"]))
+                    if ("[restated" in a["src"]) != ("[restated" in b["src"]):
+                        # owner 2 Dec 2569 (L43): one side restated, the other as filed -> the quarter may carry the
+                        # restatement of the earlier months; flagged so the reader knows
+                        self.flags.append("MIXED VINTAGE C|%s|%dQ%d: %s restated, %s as filed" % (
+                            key, y, q, *(("YTD", "earlier YTD") if "[restated" in a["src"] else ("earlier YTD", "YTD"))))
                     self.facts[qk] = {"v": a["v"] - b["v"], "rank": 2,
                                       "src": "derived: %s − %s (%s; %s)" % (["", "", "6M", "9M", "FY"][q], ["", "", "Q1", "6M", "9M"][q], a["src"], b["src"])}
             # Q1 in a cash-flow statement is filed as 3M -> already keyed 2026Q1
@@ -554,6 +605,50 @@ class Extractor:
             if key == "np" and "%s|np_owners|%s" % (e, p) not in self.facts:
                 self.facts["%s|np_owners|%s" % (e, p)] = {"v": v["v"], "rank": v["rank"], "src": "derived: np (single entity, no NCI): " + v["src"]}
 
+    def apply_restated(self):
+        """owner 2 Dec 2569 (L43): a later filing's comparative that differs from the original wins - per period, all
+        restated lines together, only when that period still ties out (else the original stays, flagged). Every
+        change is flagged RESTATED so the reader sees original vs latest."""
+        def fails(p):
+            return {x for x in self.tieout() if x.split(" ")[0] == p}
+
+        def orig(keep, k):
+            return ("%.3f %s" % (keep[k]["v"], keep[k]["src"])) if keep.get(k) else "no such row (reclassified)"
+        for p, ch in sorted(self.restate.items()):
+            # rows of the original filing that the restating filing no longer shows (same statement, line items only)
+            # -> 0, tried only when the restated lines alone do not tie out (TRT FY2566 'ขาดทุนจากการด้อยค่าสินทรัพย์อื่น'
+            # 6.0 became 'ขาดทุนจากการวัดมูลค่ายุติธรรม' 6.196 in the FY2567 comparative)
+            gone = {}
+            for nf in {src.split(":")[0] for _, src in ch.values()}:
+                shown = self.comp_seen.get((p, nf), set())
+                sts = {self.item_st.get(k.split("|")[1]) for k in ch}
+                for k, f in self.facts.items():
+                    e, it, pp = k.split("|")
+                    if pp == p and k not in ch and it not in shown and f["rank"] == 0 and self.item_st.get(it) in sts                             and f["v"] != 0 and nf not in f["src"] and it not in RESTATE_TOTALS                             and not it.startswith("total_"):
+                        gone[k] = (0.0, "%s: row not shown (reclassified)" % nf)
+            base = fails(p)
+            for trial in (ch, dict(ch, **gone)) if gone else (ch,):
+                keep = {k: self.facts.get(k) for k in trial}
+                for k, (v, src) in trial.items():
+                    self.facts[k] = {"v": v, "rank": 0, "src": "%s [restated; original %s]" % (src, orig(keep, k))}
+                if not (fails(p) - base):
+                    for k, (v, src) in trial.items():
+                        self.flags.append("RESTATED %s: latest %.3f (%s) used, original %s" % (k, v, src, orig(keep, k)))
+                    break
+                for k, o in keep.items():
+                    if o is None:
+                        self.facts.pop(k, None)
+                    else:
+                        self.facts[k] = o
+            else:
+                for k, (v, src) in ch.items():
+                    if keep.get(k) is None:
+                        self.flags.append("RECLASS? %s: comparative-only %.3f (%s) skipped, original filing has no such "
+                                          "row - latest period does not tie out" % (k, v, src))
+                    else:
+                        self.flags.append("RESTATED? %s: kept original %s, latest %.3f (%s) - latest period does not "
+                                          "tie out, owner to check" % (k, orig(keep, k), v, src))
+
     def tieout(self):
         """statement identities per period -> list of failures (THB million, tolerance 0.002)"""
         out, per = [], defaultdict(dict)
@@ -563,9 +658,10 @@ class Extractor:
             per[p][key] = v["v"]
         checks = [("assets = liabilities + equity", "total_assets", ("total_liab", "total_equity")),
                   ("L&E total", "total_le", ("total_liab", "total_equity")),
-                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "other_income", "fin_inc", "fx_gain", "fire_comp")),
-                  ("cost lines = total expenses", "total_exp", ("cogs", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment")),
+                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "rev_service", "rev_contract", "other_income", "oth_misc", "div_inc_is", "fin_inc", "fx_gain", "fire_comp")),
+                  ("cost lines = total expenses", "total_exp", ("cogs", "cogs_service", "cost_contract", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment", "fv_loss")),
                   ("PBT + tax = NP", "np", ("pbt", "tax")),
+                  ("op + finance + below-op = PBT", "pbt", ("op_profit", "fin_cost", "deriv_gl", "ecl_ifrs9")),
                   ("current + non-current assets", "total_assets", ("total_ca", "total_nca")),
                   ("current + non-current liabilities", "total_liab", ("total_cl", "total_ncl"))]
         for p, d in sorted(per.items()):
@@ -574,6 +670,8 @@ class Extractor:
                     continue
                 if name.startswith("PBT") and not all(x in d for x in parts):
                     continue
+                if name.startswith("op +") and not ("deriv_gl" in d or "ecl_ifrs9" in d) or name.startswith("op +") and                         not all(x in d for x in ("op_profit", "fin_cost")):
+                    continue                    # only stocks that print these lines (TRT); others carry assoc / finance income
                 if name.startswith("current +") and not all(x in d for x in parts):
                     # a subtotal row with no label (UTP Q1/Q2-2567 'รวมสินทรัพย์หมุนเวียน' blank) - not a mismatch,
                     # but say so: the check did not run for this period (L28)
@@ -582,6 +680,8 @@ class Extractor:
                     continue
                 if name.startswith("revenue") and "total_rev" in d and "rev_sales" not in d:
                     continue
+                if name.startswith("revenue") and "other_income" in d:
+                    parts = tuple(x for x in parts if x != "oth_misc")   # UTP: 'อื่นๆ' sits inside the other-income subtotal
                 if name.startswith("revenue") and self.group:
                     parts = tuple(x for x in parts if x != "fin_inc")   # HTECH: finance income sits below operating profit
                 s = sum(d.get(x, 0) for x in parts)
@@ -589,6 +689,9 @@ class Extractor:
                 if abs(s - d[tot]) > 0.002:
                     out.append("%s %s: %s %.3f vs parts %.3f" % (p, name, tot, d[tot], s))
         return out
+
+
+RESTATE_TOTALS = {"np", "np_owners", "np_nci", "pbt", "op_profit", "gp", "eps", "cfo", "cfi", "cff"}
 
 
 def statement_files(tdir):
@@ -611,6 +714,7 @@ def extract(ticker, lake_tdir, table=None, notes=True):
     files = statement_files(lake_tdir)
     for per, path in files.items():
         ex.run_file(path, per)
+    ex.apply_restated()
     if notes:
         import fs_notes_factory as N                  # phase 3b: inventory, nature, segments, BOI (tied to the statements)
         ex.notes, ex.notes_files = N.run(ex, lake_tdir, table)

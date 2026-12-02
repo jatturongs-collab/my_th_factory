@@ -34,10 +34,8 @@ SECTOR_ROOT = Path(DR.roots()["sector_dir"] or LAKE / "etc" / "sectors")
 
 
 def owner_sectors(t):
-    """L41 (pending — retro S2): Add unit test for owner_sectors / papers_gap pairing.
-    Current: owner_sectors() reads <T>_assumptions.json sectors list; papers_gap() finds which broker/sector papers to skip.
-    Test: Verify (1) sectors list is read correctly, (2) papers_gap skips non-matching papers, (3) no duplicate papers.
-    """
+    """sector folders the owner chose: <T>_assumptions.json "sectors" (none chosen = no sector rows; L41,
+    tests/test_lake_gap_l41.py)"""
     for f in (Path(JS["reports_root"]) / t / ("%s_assumptions.json" % t), WORK / t / "report" / ("%s_assumptions.json" % t)):
         if f.is_file():
             return list(json.loads(f.read_text(encoding="utf-8")).get("sectors") or [])

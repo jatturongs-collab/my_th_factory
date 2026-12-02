@@ -61,6 +61,8 @@
 - **L37** check ตัวเลขพิสูจน์ "มีอยู่ใน pack" ไม่ใช่ "ถูกต้อง": ห้ามผ่อนเกณฑ์ % ทั้งก้อน → `references/analysis_rules.md` "Script rules from retros" + `number_tolerance.enabled = false` + `tests/test_number_tolerance.py` 2026-12-01
 - **L38** ราก Thstock / sector อยู่ใน config ไม่ใช่ `C:\ai`; เทสต์ที่ถูกข้ามต้องมองเห็น → `data_roots.py` + `js_config.json` `thstock_dir` / `sector_dir` + `test_shared_helper_import_present` + `tests/conftest.py` (รายชื่อเทสต์ที่ถูกข้ามพร้อมเหตุผลทุกครั้ง) 2026-12-01
 - **L39** หุ้นที่มีบริษัทย่อย = งบ 4 คอลัมน์: extractor ต้องรู้จักงบรวม และเจ้าของต้องเห็นตัวเลขที่จัดประเภทใหม่ → `extract_fs_lake.py` group mode + `tests/test_extract_htech.py`, `test_build_factory.GroupFilerRows`; `preflight.py` ข้อ 12 FLAGS (`group` ตรงหัวคอลัมน์งบ + `RECLASS?` ของงวดที่วิเคราะห์) + `test_preflight_flags` 2026-12-01
+- **L41** ชุดเอกสาร sector มาจากการเลือกของเจ้าของเท่านั้น; ไฟล์ broker ชื่อเดียวกัน = ฉบับเดียวกัน → `lake_gap.owner_sectors` / `papers_gap` + `lake_adapter.overlay` + `tests/test_lake_gap_l41.py` 2026-12-02
+- **L43** งบไทยปรับปรุงย้อนหลังเสมอ: ใช้ฉบับล่าสุด (ไตรมาส/ปีล่าสุดที่แสดงงวดนั้น) ทั้งงวดเมื่อ tie-out ผ่าน, flag `RESTATED` ทุกบรรทัด (ต้นฉบับอยู่ใน src) + `MIXED VINTAGE` เมื่อไตรมาสคำนวณจากฉบับปรับปรุงลบฉบับเดิม; tie-out ไม่ผ่าน = เก็บต้นฉบับ + `RESTATED?` บล็อก (แทนกฎ "ต้นฉบับชนะ" ของ L39) → `extract_fs_lake.apply_restated` + `mda_fx._with_fx` + `preflight.py` ข้อ 12 (`RESTATED`/`MIXED VINTAGE` = NOTE; `NOTE TIE` บล็อกจริงแล้ว) + `tests/test_restated_latest.py` 2026-12-02
 
 ### ยังไม่มีสคริปต์บังคับ (status new — อ่านเต็ม)
 
@@ -70,12 +72,6 @@
 - **How:** `leading_htech.py` + `quarterly_factory` §7 + flag `LEADING_OUTLIER` / `LEADING_STALE` / `LEADING_MISSING` + `tests/test_leading_htech.py` (1 ธ.ค. 2569)
 - **TOG case (1 ธ.ค. 2569):** `leading_tog.py` (HS 90015000/90014000 MOC 8 หลัก + ปลายทางที่เจ้าของระบุ + TOG ÷ ส่งออกไทย, ไม่ใช้ r = −0.29 จาก Tier 3) + `tests/test_leading_tog.py`; ฐาน < 1 ล้านบาท (เลนส์แก้ว) ไม่คำนวณ YoY / outlier; ข้อมูลมี 24 เดือน → n = 3
 - **Case:** HTECH Q3-2569 — HS 82079000 มี.ค.69 = 3,424 ล้านบาท (เดือนอื่น ~170–200 ล้าน) ถูก flag; ทดสอบย้อนหลัง HDD vs ส่วนงาน 1 ได้แค่ 3 ไตรมาส
-
-### L41 — ชุดเอกสาร sector มาจากการเลือกของเจ้าของเท่านั้น; ไฟล์ broker ชื่อเดียวกัน = ฉบับเดียวกัน | status: new
-- **Rule:** `lake_gap.py` อ่านโฟลเดอร์ sector จาก `reports\<T>\<T>_assumptions.json` `sectors` (ไม่เลือก = ไม่มีแถว sector); S0 คัดลอก `references\*_BROKER_*` ใน lake เข้า `work\<T>\paper\`; การจับคู่เอกสารเทียบชื่อไฟล์ก่อนเลข id
-- **Why:** lake_gap ตั้ง `SECTOR = "Hospital"` ตายตัว — TOG ได้บทวิเคราะห์ healthcare 8 ไฟล์ใน ledger; DAOL ไม่มีเลข id ในชื่อจึงจับคู่ไม่ได้และ Mode 1 มองไม่เห็น
-- **How:** แก้ `lake_gap.owner_sectors` / `papers_gap` + `lake_adapter.overlay` (1 ธ.ค. 2569); ยังไม่มีเทสต์ (เสนอเพิ่มตอน retro)
-- **Case:** TOG S0 1 ธ.ค. 2569 `work\TOG\_LAKE_GAP.md` 19 → 1 ข้อ
 
 ### L42 — งบรวมของหุ้นใหม่มีรูปแบบที่ HTECH ไม่มี: ประกอบวันที่ / ตัดเซลล์ที่ติดกัน / ชื่อบรรทัด "loans to" / ตารางส่วนงานแบบในประเทศ+ต่างประเทศ | status: new
 - **Rule:** หุ้นใหม่ทุกตัวต้องผ่าน tie-out 0 + `regress_extract.py` (TMW/UTP/HTECH changed/removed 0) + ด่าน NP ของ workbook ก่อนใช้; รายการ "ไม่มีแถว = 0" ต้องไม่ทับงวดที่ยื่นงบ 3 เดือนจริง; ขาดทุนเพลิงไหม้คิดเป็นลบเสมอ (`-abs`)

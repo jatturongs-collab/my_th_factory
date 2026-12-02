@@ -97,6 +97,9 @@ def find(lines, rx, group=False):
     return [(t, s, e) for t, s, e in sections(lines, group) if re.search(rx, t)]
 
 
+GEO_HDR = re.compile(r"^\|\s*\|\s*ในประเทศ\s*\|\s*\|\s*ต่างประเทศ\s*\|\s*\|\s*รายการตัดบัญชี\s*\|\s*\|\s*รวม\s*\|")
+
+
 def unit_in(lines, s, e, default=None):
     for ln in lines[s:e]:
         m = X.UNIT_RX.search(ln)
@@ -240,6 +243,11 @@ class Notes:
         revenue = 'รายได้จากลูกค้าภายนอก' (external, ties to rev_sales); GP = 'กำไร(ขาดทุน)ขั้นต้น'"""
         # TOG layout: found by its column header anywhere in the file - prose like '1.Plastic and glass lens ...' under
         # 'Segment information' looks like a new numbered heading and cuts the section before the table
+        geo = [h for h, ln in enumerate(lines) if GEO_HDR.match(ln)]
+        if geo:
+            for h in geo:
+                self.segments_geo_elim(lines, name, candidates, h)
+            return
         hdrs = [h for h, ln in enumerate(lines) if re.search(r"รวมส่วนงาน|(?i:total segments)", ln) and re.search(r"ตัดบัญชี|(?i:eliminat)", ln)]
         if hdrs:
             for h in hdrs:
@@ -295,6 +303,56 @@ class Notes:
                         if gp:
                             self.put("seg%d_gp" % (n + 1), per, gp[0][2 * n + col] * sc,
                                      "%s:L%d %s" % (name, gp[1], "current" if col == 0 else "comparative"), rank)
+
+    def segments_geo_elim(self, lines, name, candidates, h):
+        """TRT: header '| | ในประเทศ | | ต่างประเทศ | | รายการตัดบัญชี | | รวม |', each column [cur, prior]; row
+        'รายได้จากการขายและบริการ' (= rev_sales + rev_service + rev_contract) and 'กำไร (ขาดทุน) ขั้นต้น'. Unit = a bare
+        'ล้านบาท' cell above the header. seg1 ในประเทศ, seg2 ต่างประเทศ, seg3 รายการตัดบัญชี (so seg1+seg2+seg3 = งบรวม)."""
+        sc = unit_in(lines, max(0, h - 6), h + 1)
+        if sc is None and any(re.search(r"\|\s*ล้านบาท\s*\|", ln) for ln in lines[max(0, h - 6):h]):
+            sc = 1.0
+        if sc is None:
+            self.ex.flags.append("NOTE segments %s:L%d geographic table without unit - skipped" % (name, h + 1))
+            return
+        rows = {}
+        for i in range(h + 1, min(len(lines), h + 8)):
+            cells = X.row_cells(lines[i])
+            if not cells:
+                continue
+            lab = label(cells, True).strip()
+            v = nums(cells)
+            if len(v) != 8:
+                continue
+            if re.match(r"รายได้จากการขาย", lab):
+                rows["rev"] = (v, i + 1)
+            elif re.match(r"กำไร\s*(\(ขาดทุน\))?\s*ขั้นต้น", lab):
+                rows["gp"] = (v, i + 1)
+        if "rev" not in rows:
+            return
+        self.segment_names = {1: "ในประเทศ", 2: "ต่างประเทศ", 3: "รายการตัดบัญชีระหว่างส่วนงาน"}
+        (rv, ri), gp = rows["rev"], rows.get("gp")
+        tot = lambda p: sum(self.f(k, p) or 0.0 for k in ("rev_sales", "rev_service", "rev_contract"))             if self.f("rev_sales", p) is not None else None
+        for col, rank in ((0, 0), (1, 1)):
+            segs, cons = [rv[2 * n + col] for n in range(3)], rv[6 + col]
+            if abs(sum(segs) - cons) > 0.02:
+                self.ex.flags.append("NOTE TIE segments %s:L%d %s != total %.3f" % (name, ri, segs, cons))
+                continue
+            hit = [p for p in candidates if tot(p) is not None and abs(cons * sc - tot(p)) <= 0.011]
+            if len(hit) != 1:
+                self.ex.flags.append("NOTE segments %s:L%d total %.3f matches %s of %s - skipped" % (
+                    name, ri, cons * sc, hit or "no period", candidates))
+                continue
+            per, tag = hit[0], "current" if col == 0 else "comparative"
+            gps = None
+            if gp:
+                gps = [gp[0][2 * n + col] for n in range(3)]
+                if abs(sum(gps) - gp[0][6 + col]) > 0.02:
+                    self.ex.flags.append("NOTE TIE segments %s:L%d GP %s != total %.3f" % (name, gp[1], gps, gp[0][6 + col]))
+                    gps = None
+            for n in range(3):
+                self.put("seg%d_rev" % (n + 1), per, segs[n] * sc, "%s:L%d %s (ขายและบริการ)" % (name, ri, tag), rank)
+                if gps:
+                    self.put("seg%d_gp" % (n + 1), per, gps[n] * sc, "%s:L%d %s" % (name, gp[1], tag), rank)
 
     def segments_local_export(self, lines, name, candidates, s, e, sc):
         """TOG: columns = segment 1..n | total segments | eliminations | consolidated, each [cur, prior]; external revenue
