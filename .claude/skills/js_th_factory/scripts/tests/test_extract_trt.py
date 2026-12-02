@@ -69,6 +69,13 @@ class RealFiles(unittest.TestCase):
         self.assertEqual(v("np"), 112.927)
         self.assertEqual(round(self.f["C|eps|FY2025"]["v"], 4), 0.3722)
 
+    def test_geographic_segments_q3_2569(self):
+        # 2026-09-30_FS_Q3-2569_notes.txt note 23: ในประเทศ / ต่างประเทศ / รายการตัดบัญชี / รวม (ล้านบาท)
+        g = lambda k, p: round(self.f["C|%s|%s" % (k, p)]["v"], 2)
+        self.assertEqual([g("seg%d_rev" % n, "2026Q3") for n in (1, 2, 3)], [513.19, 437.63, -96.26])
+        self.assertEqual([g("seg%d_gp" % n, "9M2026") for n in (1, 2, 3)], [643.84, 136.70, 5.49])
+        self.assertEqual(g("seg1_rev", "2025Q3"), 326.60)                                 # comparative column
+
     def test_q4_other_income_derived(self):
         self.assertAlmostEqual(self.f["C|oth_misc|2025Q4"]["v"], 12.962 - 10.003, places=2)
 
