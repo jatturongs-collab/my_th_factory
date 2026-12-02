@@ -62,7 +62,7 @@ class CashCheck(unittest.TestCase):
         f = fin({"C|div_paid|2026Q1": 0.0, "C|div_paid|6M2026": -162.393})
         chk = D.cross_check(r, f, TMW_FS["data"])
         row = [c for c in chk if c["pay_period"] == "Q2-2569"][0]
-        self.assertEqual(row["status"], "OK", row)
+        self.assertEqual(row["status"], "OK SHARES ASSUMED", row)     # fixture has only info.listedShare (undated)
         self.assertAlmostEqual(row["expected"], 162.393, places=3)
 
     def test_mismatch_flagged(self):
@@ -93,7 +93,8 @@ class Preflight(unittest.TestCase):
         lake, rep = self._lake(TMW_FS), Path(tempfile.mkdtemp())
         good = fin({"C|div_paid|2026Q1": 0.0, "C|div_paid|6M2026": -162.393})
         D.write("TMW", lake_tdir=lake, fin=good, out_dir=rep, table=TABLE)
-        self.assertEqual(P.c13_dividend("TMW", "2026Q2", {"rep": rep}, fin=good, lake_tdir=lake, table=TABLE), [])
+        out = P.c13_dividend("TMW", "2026Q2", {"rep": rep}, fin=good, lake_tdir=lake, table=TABLE)
+        self.assertTrue(out and all(x.startswith("NOTE OK SHARES ASSUMED") for x in out), out)   # flagged, not blocking
         bad = fin({"C|div_paid|2026Q1": 0.0, "C|div_paid|6M2026": -100.0})
         D.write("TMW", lake_tdir=lake, fin=bad, out_dir=rep, table=TABLE)
         out = P.c13_dividend("TMW", "2026Q2", {"rep": rep}, fin=bad, lake_tdir=lake, table=TABLE)
@@ -106,6 +107,30 @@ class Preflight(unittest.TestCase):
 
     def test_hospital_skipped(self):
         self.assertEqual(P.c13_dividend("RJH", "2026Q2", {}, fin={"extractor": "extract_financials.py"}), [])
+
+
+class SharesAssumed(unittest.TestCase):
+    """share count changed around the XD and no history -> factsheet count after the XD, flagged (owner 2 Dec 2569)"""
+    DATA = {"info": {"listedShare": 321782997},
+            "company_highlights_trading": [{"date": "2025-12-30T00:00:00+07:00", "listedShare": 300000340.0},
+                                           {"date": "2026-10-12T00:00:00+07:00", "listedShare": 321782997.0}],
+            "corporate_action_historical": HTECH_FS["data"]["corporate_action_historical"]}
+
+    def _row(self, cash):
+        r = D.assign("HTECH", D.records(self.DATA), TABLE)
+        f = fin({"C|div_paid|2026Q1": 0.0, "C|div_paid|6M2026": -30.0, "C|div_paid|9M2026": cash})
+        return [c for c in D.cross_check(r, f, self.DATA) if c["pay_period"] == "Q3-2569"][0]
+
+    def test_match_after_xd_is_flagged_ok(self):
+        row = self._row(-62.176794)
+        self.assertEqual(row["status"], "OK SHARES ASSUMED", row)
+        self.assertIn("ASSUMED", row["how"])
+
+    def test_no_match_either_way_is_mismatch(self):
+        self.assertEqual(self._row(-80.0)["status"], "DIV MISMATCH")
+
+    def test_known_count_wins(self):
+        self.assertEqual(self._row(-60.0)["status"], "OK")
 
 
 class Apply(unittest.TestCase):

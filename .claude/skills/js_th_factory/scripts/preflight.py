@@ -34,7 +34,8 @@ Checks only the ticker given (never all hospitals). Fail-closed: an error inside
                RECLASS? (comparative-only row skipped, L39); and financials.json "group" must match the statement
                header of that period (consolidated + separate columns = group filer, L39)
   13 DIVIDEND  factory: an XD in the SET factsheet for the analysed quarter needs <T>_dividends.json (dividends_factsheet.py,
-               from the newest factsheet); its DPS x shares must match div_paid in the cash flow (DIV MISMATCH blocks)
+               from the newest factsheet); its DPS x shares must match div_paid in the cash flow (DIV MISMATCH blocks); a match only with the
+               factsheet share count after the XD date = NOTE "OK SHARES ASSUMED" (owner 2 Dec 2569), not blocking
 
 Only the OWNER waives a failure, in reports\<T>\waivers.md (the AI never writes it; a Claude Code hook blocks it):
     - Q3-2569 | 8 | RJH_SSO_insured_by_hospital_v3.xlsx | why | owner, date
@@ -568,7 +569,8 @@ def c13_dividend(t, q, ctx, fin=None, lake_tdir=None, table=None):
     res = load(p)
     if res.get("factsheet") != fs.name:
         return ["%s built from %s, newest factsheet is %s - run dividends_factsheet.py %s" % (p.name, res.get("factsheet"), fs.name, t)]
-    return ["%s %s: DPS x shares %s vs cash div_paid %s [%s] (%s)" % (c["status"], lbl, c["expected"], c["cash"], c["ytd_key"], c["how"])
+    return [("NOTE " if c["status"] == "OK SHARES ASSUMED" else "") +
+            "%s %s: DPS x shares %s vs cash div_paid %s [%s] (%s)" % (c["status"], lbl, c["expected"], c["cash"], c["ytd_key"], c["how"])
             for c in res.get("cash_check", []) if c["pay_period"] == lbl and c["status"] != "OK"]
 
 
