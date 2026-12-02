@@ -5,20 +5,8 @@ description: WORK IN PROGRESS (phase 4 of 6 done 27 Nov 2569 - annual + quarterl
 
 # js_th_factory (SET/mai factory stocks) - WORK IN PROGRESS
 
-> **Status 26 Nov 2569: phase 2 done** (`scripts/fiscal.py` = every period/date; preflight 11 FISCAL; CHARS also checks
-> AGENTS.md + memory.md; ledger / external_sources / js_report / notes_q / quarter_sources use the stock's fiscal year;
-> FS Thai before English incl. `<sub>_en`). **Phase 3 done** (S1 model: `extract_fs_lake.py`, `fs_notes_factory.py`,
-> `build_finance_sheet.py` factory mode). **S2 data done 27 Nov 2569:** `deepdive.py data` dispatches to
-> `deepdive_factory.py` (factory digest: fiscal month ranges, segments, inventory, nature, current multiples only - L20;
-> phase / score / peers / sector say "รอเจ้าของ" until the owner decides; assumptions `peers`, `sectors`, `trend_base`);
-> preflight 4 VALUATION and 8 ORIGIN have a factory mode. **Phase 4 Mode 1 done 27 Nov 2569:** `deepdive.py check/render`
-> dispatch to `render_deepdive_factory.py` (sections = owner priorities 1-5, narrative schema
-> `references/factory_narrative_schema.md`, factory S6 lanes below, `question_bank_factory.md`, `factory_taxonomy.md`,
-> factory items in `gates.md`, `assets/thesis_TEMPLATE_factory.md`). **Charts 27 Nov 2569:** `tearsheet.py` is the only
-> chart engine for factory stocks - its panels are embedded in both reports and its one-page HTML is written beside
-> them (see "Charts" below). Hospital text below (SSO, beds, OPD/IPD) is kept
-> for the hospital path only; where a factory row exists, it wins.
-> Plan and phase status: `D:\.AI\my_project\my_th_factory\doc\BLUEPRINT.md` §5.
+> Phase status and history: `D:\.AI\my_project\my_th_factory\doc\BLUEPRINT.md` §5 (not repeated here).
+> Hospital-only text (SSO, beds, OPD/IPD) is kept for the hospital path; where a factory row exists, it wins.
 
 Forked from `D:\.AI\my_project\my_th_hospital\.claude\skills\js_th_hospital\` (26 Nov 2569).
 Root rules: `D:\.AI\my_project\my_th_factory\AGENTS.md` (Thai replies, never invent numbers, owner decides).
