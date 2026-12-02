@@ -33,6 +33,8 @@ Checks only the ticker given (never all hospitals). Fail-closed: an error inside
                table that does not tie to the statement, L18), YTD DECREASE (a cash payment whose YTD fell, L32),
                RECLASS? (comparative-only row skipped, L39); and financials.json "group" must match the statement
                header of that period (consolidated + separate columns = group filer, L39)
+  13 DIVIDEND  factory: an XD in the SET factsheet for the analysed quarter needs <T>_dividends.json (dividends_factsheet.py,
+               from the newest factsheet); its DPS x shares must match div_paid in the cash flow (DIV MISMATCH blocks)
 
 Only the OWNER waives a failure, in reports\<T>\waivers.md (the AI never writes it; a Claude Code hook blocks it):
     - Q3-2569 | 8 | RJH_SSO_insured_by_hospital_v3.xlsx | why | owner, date
@@ -55,7 +57,7 @@ STAGING = Path(CFG["mydata_dir"]) / "data" / "staging"
 INDEX = LAKE / "INDEX.csv"
 
 NAMES = {1: "STALE", 2: "MISSING", 3: "PRICE", 4: "VALUATION", 5: "THESIS", 6: "WORK<PUB", 7: "LEDGER", 8: "ORIGIN",
-         9: "CHARS", 10: "GURU", 11: "FISCAL", 12: "FLAGS"}
+         9: "CHARS", 10: "GURU", 11: "FISCAL", 12: "FLAGS", 13: "DIVIDEND"}
 
 
 # ------------------------------------------------------------------ periods
@@ -545,8 +547,33 @@ def c12_flags(t, q, ctx, fin=None, lake_tdir=None):
     return out
 
 
+def c13_dividend(t, q, ctx, fin=None, lake_tdir=None, table=None):
+    """factory only: an XD of the analysed quarter (paid in it, or for operations ending in it) needs
+    <T>_dividends.json from the newest factsheet, and its cash check must not be DIV MISMATCH (owner 2 Dec 2569)."""
+    import dividends_factsheet as DV
+    fin = fin if fin is not None else load(ctx["rep"] / ("%s_financials.json" % t))
+    if not is_factory(fin):
+        return []
+    lake_tdir = Path(lake_tdir) if lake_tdir else LAKE / "TH" / t
+    fs = DV.newest_factsheet(lake_tdir)
+    if fs is None:
+        return ["NOTE no %s in %s\\references - DPS unchecked" % (DV.FS_GLOB, lake_tdir)]
+    lbl = key_to_be(q)
+    recs = DV.assign(t, DV.records(json.loads(fs.read_text(encoding="utf-8"))["data"]), table)
+    if not any(lbl in (r["pay_period"], r["op_period"]) for r in recs):
+        return []
+    p = Path(ctx["rep"]) / ("%s_dividends.json" % t)
+    if not p.is_file():
+        return ["XD in %s but no %s - run dividends_factsheet.py %s" % (lbl, p.name, t)]
+    res = load(p)
+    if res.get("factsheet") != fs.name:
+        return ["%s built from %s, newest factsheet is %s - run dividends_factsheet.py %s" % (p.name, res.get("factsheet"), fs.name, t)]
+    return ["%s %s: DPS x shares %s vs cash div_paid %s [%s] (%s)" % (c["status"], lbl, c["expected"], c["cash"], c["ytd_key"], c["how"])
+            for c in res.get("cash_check", []) if c["pay_period"] == lbl and c["status"] != "OK"]
+
+
 CHECKS = {1: c1_stale, 2: c2_missing, 3: c3_price, 4: c4_valuation, 5: c5_thesis, 6: c6_work, 7: c7_ledger, 8: c8_origin,
-          9: c9_chars, 10: c10_guru, 11: c11_fiscal, 12: c12_flags}
+          9: c9_chars, 10: c10_guru, 11: c11_fiscal, 12: c12_flags, 13: c13_dividend}
 
 
 # ------------------------------------------------------------------ waivers + runner

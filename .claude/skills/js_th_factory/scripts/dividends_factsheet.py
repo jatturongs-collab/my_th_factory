@@ -1,0 +1,173 @@
+r"""dividends_factsheet.py - dividend per share (DPS) for a factory stock from the SET factsheet XD table.
+
+    python -X utf8 dividends_factsheet.py TMW        # -> work\TMW\report\TMW_dividends.json + table on screen
+
+Why (owner 2 Dec 2569): DPS is never in the statements. It is in the lake factsheet
+`references\<date>_FACTSHEET_set-data.json` (data.corporate_action[_historical], type XD) = the table
+"ประวัติการจ่ายเงินปันผล (Dividend History - XD)". The statements carry only the cash paid (div_paid, THB million).
+They are two different numbers and must agree: DPS x listed shares = dividends paid in the cash-flow statement.
+
+  - fiscal period of a dividend = the period of its "รอบผลประกอบการ" end (endOperation), via fiscal.py - never the XD
+    date (TMW pays FY2568 (Apr 68 - Mar 69) in Aug 2569)
+  - cash check: every XD paid from the fiscal-year start to the end of the pay quarter, x shares, vs the YTD div_paid of
+    that quarter; differs by more than TOL -> "DIV MISMATCH" (preflight 13 blocks the analysed quarter)
+  - shares: company_highlights_trading listedShare on or before the XD date, else data.info.listedShare (src says which)
+"""
+import json
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import fiscal  # noqa: E402
+
+TOL = 0.01      # 1 % of the expected cash: share-count timing / treasury shares; both numbers are always shown
+FS_GLOB = "*_FACTSHEET_set-data.json"
+
+
+def _d(s):
+    return date.fromisoformat(s[:10]) if s else None
+
+
+def newest_factsheet(lake_tdir):
+    fs = sorted((Path(lake_tdir) / "references").glob(FS_GLOB))
+    return fs[-1] if fs else None
+
+
+def records(data):
+    """XD rows with a cash dividend, both lists merged, de-duplicated, oldest first."""
+    seen, out = set(), []
+    for k in ("corporate_action_historical", "corporate_action"):
+        for x in data.get(k) or []:
+            if x.get("type") != "XD" or x.get("dividend") in (None, ""):
+                continue
+            key = (x.get("xdate"), float(x["dividend"]), x.get("beginOperation"), x.get("endOperation"))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"xdate": _d(x.get("xdate")), "pay": _d(x.get("paymentDate")), "dps": float(x["dividend"]),
+                        "op_begin": _d(x.get("beginOperation")), "op_end": _d(x.get("endOperation")),
+                        "source": x.get("sourceOfDividend") or ""})
+    return sorted(out, key=lambda r: (r["xdate"] or date.min))
+
+
+def assign(t, recs, table=None):
+    for r in recs:
+        q, be = fiscal.quarter_of(t, r["op_end"], table) if r["op_end"] else (None, None)
+        r["op_period"] = "Q%d-%d" % (q, be) if q else None
+        r["fy"] = "FY-%d" % be if be else None
+        r["pay_period"] = fiscal.period_of(t, r["pay"], table) if r["pay"] else None
+    return recs
+
+
+def dps_by_fy(recs):
+    out = {}
+    for r in recs:
+        if r["fy"]:
+            out[r["fy"]] = round(out.get(r["fy"], 0.0) + r["dps"], 6)
+    return out
+
+
+def shares_on(data, d):
+    rows = [(x.get("date", "")[:10], x.get("listedShare")) for x in data.get("company_highlights_trading") or []
+            if x.get("listedShare")]
+    rows = sorted(r for r in rows if r[0])
+    before = [r for r in rows if d and r[0] <= d.isoformat()]
+    if before:
+        return float(before[-1][1]), "company_highlights_trading %s" % before[-1][0]
+    if rows:                    # XD older than every dated row: the current count may not apply - never guess
+        return None, "no listedShare on or before %s (oldest row %s)" % (d, rows[0][0])
+    v = (data.get("info") or {}).get("listedShare")
+    return (float(v), "info.listedShare (current)") if v else (None, "no listedShare")
+
+
+def _fact(fin, item, key):
+    facts = fin.get("facts") or {}
+    for pre in ("C", "S"):
+        f = facts.get("%s|%s|%s" % (pre, item, key))
+        if f is not None:
+            return f["v"], f.get("src", "")
+    return None, ""
+
+
+def ytd_key(label):
+    """Q2-2569 -> '6M2026' (json YTD key of that quarter: Q1 -> 2026Q1, Q4 -> FY2026)"""
+    _, q, be = fiscal.parse_period(label)
+    y = be - 543
+    return {1: "%dQ1", 2: "6M%d", 3: "9M%d", 4: "FY%d"}[q] % y
+
+
+def cross_check(recs, fin, data, t=None, table=None):
+    out = []
+    for per in sorted({r["pay_period"] for r in recs if r["pay_period"]}, key=fiscal.sort_key):
+        _, q, be = fiscal.parse_period(per)
+        paid = [r for r in recs if r["pay_period"] and fiscal.parse_period(r["pay_period"])[2] == be
+                and fiscal.parse_period(r["pay_period"])[1] <= q]
+        exp, parts = 0.0, []
+        for r in paid:
+            n, ssrc = shares_on(data, r["xdate"])
+            if n is None:
+                exp = None
+                break
+            exp += r["dps"] * n / 1e6
+            parts.append("%.4g x %.0f (%s)" % (r["dps"], n, ssrc))
+        k = ytd_key(per)
+        cash, csrc = _fact(fin, "div_paid", k)
+        row = {"pay_period": per, "ytd_key": k, "expected": None if exp is None else round(exp, 3),
+               "cash": cash, "cash_src": csrc, "how": " + ".join(parts)}
+        if exp is None:
+            row["status"] = "NO SHARES"
+        elif cash is None:
+            row["status"] = "NO CASH FIGURE"
+        else:
+            row["status"] = "OK" if abs(abs(cash) - exp) <= TOL * max(exp, 1e-9) else "DIV MISMATCH"
+        out.append(row)
+    return out
+
+
+def build(t, lake_tdir, fin, table=None):
+    fs = newest_factsheet(lake_tdir)
+    if fs is None:
+        return None
+    data = json.loads(fs.read_text(encoding="utf-8"))["data"]
+    recs = assign(t, records(data), table)
+    src = "%s data.corporate_action[_historical] type XD" % fs.name
+    return {"ticker": t, "factsheet": fs.name, "tier": "T1 (SET factsheet)", "tol": TOL,
+            "records": [dict(r, xdate=str(r["xdate"]), pay=str(r["pay"]), op_begin=str(r["op_begin"]),
+                             op_end=str(r["op_end"]), src=src) for r in recs],
+            "dps_fy": dps_by_fy(recs), "cash_check": cross_check(recs, fin, data, t, table)}
+
+
+def write(t, lake_tdir=None, fin=None, out_dir=None, table=None):
+    import preflight as P
+    t = t.upper()
+    lake_tdir = Path(lake_tdir) if lake_tdir else P.LAKE / "TH" / t
+    out_dir = Path(out_dir) if out_dir else P.WORK / t / "report"
+    fin = fin if fin is not None else P.load(out_dir / ("%s_financials.json" % t))
+    res = build(t, lake_tdir, fin, table)
+    if res is None:
+        return None, None
+    p = out_dir / ("%s_dividends.json" % t)
+    p.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    return p, res
+
+
+def main(argv):
+    if len(argv) != 2:
+        print(__doc__)
+        return 2
+    p, res = write(argv[1])
+    if p is None:
+        print("STOP: no %s in the lake references of %s - ask the owner (fetch chain)" % (FS_GLOB, argv[1].upper()))
+        return 1
+    print("%s  (from %s)" % (p, res["factsheet"]))
+    print("DPS by fiscal year:", ", ".join("%s %.4g" % kv for kv in sorted(res["dps_fy"].items())))
+    for c in res["cash_check"]:
+        print("  %-8s %-14s expected %s  cash %s  [%s]" % (c["pay_period"], c["status"], c["expected"], c["cash"], c["ytd_key"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
