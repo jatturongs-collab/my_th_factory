@@ -279,6 +279,8 @@ class Extractor:
         self.facts, self.flags = {}, []
         self.group = False
         self.orig = {}
+        self.restate = {}
+        self.comp_seen, self.item_st = {}, {}
         self.unmapped = defaultdict(int)
 
     def label_for(self, stmt, dur, end_d):
@@ -303,9 +305,20 @@ class Extractor:
         elif self.group and old is None and per in self.orig and item not in self.orig[per]:
             # the original filing of this period was read and has no such row: a later comparative shows it after a
             # reclassification (HTECH 2025 filings split FX out of admin / other income) - the original filing wins
-            self.flags.append("RECLASS? %s: comparative-only %.3f (%s) skipped, original filing has no such row" % (key, v, src))
+            # owner 2 Dec 2569 (L43): offered to apply_restated with the period's other restated lines; kept only when
+            # the whole period still ties out, else skipped and flagged RECLASS? as before
+            self.restate.setdefault(per, {})[key] = (v, src)
             return
         tol = lambda a, b: abs(a - b) > max(0.002, abs(a) * 0.0005)
+        if rank == 1:
+            self.comp_seen.setdefault((per, src.split(":")[0]), set()).add(item)
+        self.item_st[item] = getattr(self, "_st", None)
+        newer = old is not None and rank == 1 and old["rank"] == 0 and old["src"].split(":")[0] != src.split(":")[0]
+        if newer and abs(old["v"] - v) > 0.0015:      # absolute: a 0.1 restatement on a 374 line is still a restatement
+            # owner 2 Dec 2569 (L43): Thai filings restate - the latest filing's figure wins (whole period, see
+            # apply_restated); kept aside here so a partly restated period never mixes vintages
+            self.restate.setdefault(per, {})[key] = (v, src)
+            return
         if old is None or rank < old["rank"]:
             if old is not None and tol(old["v"], v):
                 self.flags.append("RESTATED? %s: %.3f (%s) vs %.3f (%s)" % (key, old["v"], old["src"], v, src))
@@ -432,6 +445,7 @@ class Extractor:
                 self.flags.append("NO UNIT %s:L%d - block skipped" % (name, i + 1))
                 continue
             f = 1.0 if key in NO_SCALE else scale
+            self._st = blk["st"]
             for col, (lab, rank) in enumerate(((blk["cur"], 0), (blk["prior"], 1))):
                 if col < len(vals):
                     self.put("C|%s|%s" % (key, ce_key(lab)), vals[col] * f, "%s:L%d %s" % (name, i + 1, "current" if col == 0 else "comparative"), rank)
@@ -474,6 +488,11 @@ class Extractor:
                         # a cash payment cannot shrink from one YTD to the next: the quarter flips sign (memory.md L32)
                         self.flags.append("YTD DECREASE C|%s|%dQ%d: %s %.3f < %s %.3f (%s; %s)" % (
                             key, y, q, ["", "", "6M", "9M", "FY"][q], a["v"], ["", "", "Q1", "6M", "9M"][q], b["v"], a["src"], b["src"]))
+                    if ("[restated" in a["src"]) != ("[restated" in b["src"]):
+                        # owner 2 Dec 2569 (L43): one side restated, the other as filed -> the quarter may carry the
+                        # restatement of the earlier months; flagged so the reader knows
+                        self.flags.append("MIXED VINTAGE C|%s|%dQ%d: %s restated, %s as filed" % (
+                            key, y, q, *(("YTD", "earlier YTD") if "[restated" in a["src"] else ("earlier YTD", "YTD"))))
                     self.facts[qk] = {"v": a["v"] - b["v"], "rank": 2,
                                       "src": "derived: %s − %s (%s; %s)" % (["", "", "6M", "9M", "FY"][q], ["", "", "Q1", "6M", "9M"][q], a["src"], b["src"])}
             # Q1 in a cash-flow statement is filed as 3M -> already keyed 2026Q1
@@ -586,6 +605,50 @@ class Extractor:
             if key == "np" and "%s|np_owners|%s" % (e, p) not in self.facts:
                 self.facts["%s|np_owners|%s" % (e, p)] = {"v": v["v"], "rank": v["rank"], "src": "derived: np (single entity, no NCI): " + v["src"]}
 
+    def apply_restated(self):
+        """owner 2 Dec 2569 (L43): a later filing's comparative that differs from the original wins - per period, all
+        restated lines together, only when that period still ties out (else the original stays, flagged). Every
+        change is flagged RESTATED so the reader sees original vs latest."""
+        def fails(p):
+            return {x for x in self.tieout() if x.split(" ")[0] == p}
+
+        def orig(keep, k):
+            return ("%.3f %s" % (keep[k]["v"], keep[k]["src"])) if keep.get(k) else "no such row (reclassified)"
+        for p, ch in sorted(self.restate.items()):
+            # rows of the original filing that the restating filing no longer shows (same statement, line items only)
+            # -> 0, tried only when the restated lines alone do not tie out (TRT FY2566 'ขาดทุนจากการด้อยค่าสินทรัพย์อื่น'
+            # 6.0 became 'ขาดทุนจากการวัดมูลค่ายุติธรรม' 6.196 in the FY2567 comparative)
+            gone = {}
+            for nf in {src.split(":")[0] for _, src in ch.values()}:
+                shown = self.comp_seen.get((p, nf), set())
+                sts = {self.item_st.get(k.split("|")[1]) for k in ch}
+                for k, f in self.facts.items():
+                    e, it, pp = k.split("|")
+                    if pp == p and k not in ch and it not in shown and f["rank"] == 0 and self.item_st.get(it) in sts                             and f["v"] != 0 and nf not in f["src"] and it not in RESTATE_TOTALS                             and not it.startswith("total_"):
+                        gone[k] = (0.0, "%s: row not shown (reclassified)" % nf)
+            base = fails(p)
+            for trial in (ch, dict(ch, **gone)) if gone else (ch,):
+                keep = {k: self.facts.get(k) for k in trial}
+                for k, (v, src) in trial.items():
+                    self.facts[k] = {"v": v, "rank": 0, "src": "%s [restated; original %s]" % (src, orig(keep, k))}
+                if not (fails(p) - base):
+                    for k, (v, src) in trial.items():
+                        self.flags.append("RESTATED %s: latest %.3f (%s) used, original %s" % (k, v, src, orig(keep, k)))
+                    break
+                for k, o in keep.items():
+                    if o is None:
+                        self.facts.pop(k, None)
+                    else:
+                        self.facts[k] = o
+            else:
+                for k, (v, src) in ch.items():
+                    if keep.get(k) is None:
+                        self.flags.append("RECLASS? %s: comparative-only %.3f (%s) skipped, original filing has no such "
+                                          "row - latest period does not tie out" % (k, v, src))
+                    else:
+                        self.flags.append("RESTATED? %s: kept original %s, latest %.3f (%s) - latest period does not "
+                                          "tie out, owner to check" % (k, orig(keep, k), v, src))
+
     def tieout(self):
         """statement identities per period -> list of failures (THB million, tolerance 0.002)"""
         out, per = [], defaultdict(dict)
@@ -628,6 +691,9 @@ class Extractor:
         return out
 
 
+RESTATE_TOTALS = {"np", "np_owners", "np_nci", "pbt", "op_profit", "gp", "eps", "cfo", "cfi", "cff"}
+
+
 def statement_files(tdir):
     """{period: path} - one Thai statements .txt per period (English only when no Thai file exists)"""
     by = defaultdict(list)
@@ -648,6 +714,7 @@ def extract(ticker, lake_tdir, table=None, notes=True):
     files = statement_files(lake_tdir)
     for per, path in files.items():
         ex.run_file(path, per)
+    ex.apply_restated()
     if notes:
         import fs_notes_factory as N                  # phase 3b: inventory, nature, segments, BOI (tied to the statements)
         ex.notes, ex.notes_files = N.run(ex, lake_tdir, table)

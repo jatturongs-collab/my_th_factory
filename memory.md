@@ -61,6 +61,7 @@
 - **L37** check ตัวเลขพิสูจน์ "มีอยู่ใน pack" ไม่ใช่ "ถูกต้อง": ห้ามผ่อนเกณฑ์ % ทั้งก้อน → `references/analysis_rules.md` "Script rules from retros" + `number_tolerance.enabled = false` + `tests/test_number_tolerance.py` 2026-12-01
 - **L38** ราก Thstock / sector อยู่ใน config ไม่ใช่ `C:\ai`; เทสต์ที่ถูกข้ามต้องมองเห็น → `data_roots.py` + `js_config.json` `thstock_dir` / `sector_dir` + `test_shared_helper_import_present` + `tests/conftest.py` (รายชื่อเทสต์ที่ถูกข้ามพร้อมเหตุผลทุกครั้ง) 2026-12-01
 - **L39** หุ้นที่มีบริษัทย่อย = งบ 4 คอลัมน์: extractor ต้องรู้จักงบรวม และเจ้าของต้องเห็นตัวเลขที่จัดประเภทใหม่ → `extract_fs_lake.py` group mode + `tests/test_extract_htech.py`, `test_build_factory.GroupFilerRows`; `preflight.py` ข้อ 12 FLAGS (`group` ตรงหัวคอลัมน์งบ + `RECLASS?` ของงวดที่วิเคราะห์) + `test_preflight_flags` 2026-12-01
+- **L43** งบไทยปรับปรุงย้อนหลังเสมอ: ใช้ฉบับล่าสุด (ไตรมาส/ปีล่าสุดที่แสดงงวดนั้น) ทั้งงวดเมื่อ tie-out ผ่าน, flag `RESTATED` ทุกบรรทัด (ต้นฉบับอยู่ใน src) + `MIXED VINTAGE` เมื่อไตรมาสคำนวณจากฉบับปรับปรุงลบฉบับเดิม; tie-out ไม่ผ่าน = เก็บต้นฉบับ + `RESTATED?` บล็อก (แทนกฎ "ต้นฉบับชนะ" ของ L39) → `extract_fs_lake.apply_restated` + `mda_fx._with_fx` + `preflight.py` ข้อ 12 (`RESTATED`/`MIXED VINTAGE` = NOTE; `NOTE TIE` บล็อกจริงแล้ว) + `tests/test_restated_latest.py` 2026-12-02
 
 ### ยังไม่มีสคริปต์บังคับ (status new — อ่านเต็ม)
 

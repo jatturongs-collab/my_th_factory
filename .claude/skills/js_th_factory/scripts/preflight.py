@@ -513,7 +513,8 @@ def c11_fiscal(t, q, ctx, lake_tdir=None, table=None):
     return out
 
 
-FLAG_KINDS = ("NOTE TIE", "YTD DECREASE", "RECLASS?")
+FLAG_KINDS = ("NOTE TIE", "YTD DECREASE", "RECLASS?", "RESTATED?")
+NOTE_KINDS = ("RESTATED ", "MIXED VINTAGE")    # owner 2 Dec 2569 (L43): latest filing used - shown, not blocking
 GROUP_HDR = re.compile(r"(ข้อมูลทางการเงิน|งบการเงิน)รวม|consolidated", re.I)
 COMPANY_HDR = re.compile(r"เฉพาะกิจการ|separate", re.I)
 
@@ -536,6 +537,8 @@ def c12_flags(t, q, ctx, fin=None, lake_tdir=None):
     for f in fin.get("flags") or []:
         if f.startswith(FLAG_KINDS) and any(tg in f for tg in tags):
             out.append(f)
+        elif f.startswith(NOTE_KINDS) and any(tg in f.split(":")[0] for tg in tags):
+            out.append("NOTE " + f)
     fdir = (Path(lake_tdir) if lake_tdir else LAKE / "TH" / t) / "filings"
     lbl = key_to_be(q) if not q.endswith("Q4") else "FY-%d" % (int(q[:4]) + 543)
     st = sorted(fdir.glob("*_FS_%s_statements.txt" % lbl)) if fdir.is_dir() else []
@@ -631,7 +634,7 @@ def run(t, q=None, write=True):
             continue
         res = []
         for it in items:
-            if it.startswith("NOTE "):                # shown to the owner, does not block (memory.md L29)
+            if it.startswith("NOTE ") and not it.startswith("NOTE TIE"):   # shown, does not block (L29); NOTE TIE = L18 flag, blocks
                 res.append(("NOTE", it[5:]))
                 continue
             w = waived(waivers, n, qbe, it)

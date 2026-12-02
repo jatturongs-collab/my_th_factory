@@ -93,10 +93,12 @@ class HtechLake(unittest.TestCase):
         for p in ("2025Q1", "2025Q2", "2026Q1", "2026Q2"):
             self.assertIsNotNone(self.g("inv_total", p), p)
 
-    def test_reclassified_fx_not_mixed_into_2024(self):
-        # 2025 filings split FX out of admin; the 2024 originals (no FX row) win, so 2024Q3 costs still add up
-        self.assertIsNone(self.g("fx_loss", "2024Q3"))
-        self.assertAlmostEqual(self.g("admin", "2024Q3"), 56.984904, places=5)           # Q3-2567 L114 original
+    def test_reclassified_fx_latest_filing_wins(self):
+        # owner 2 Dec 2569 (L43): 2025 filings split FX out of admin; the latest (Q3-2568 comparative) wins for the whole
+        # period: admin 43.886 + fx_loss 13.099 = the original admin 56.985, costs still add up
+        self.assertAlmostEqual(self.g("fx_loss", "2024Q3"), 13.098783, places=5)
+        self.assertAlmostEqual(self.g("admin", "2024Q3"), 43.886121, places=5)           # Q3-2568 L114 comparative
+        self.assertAlmostEqual(self.g("admin", "2024Q3") + self.g("fx_loss", "2024Q3"), 56.984904, places=5)
 
 
 if __name__ == "__main__":
