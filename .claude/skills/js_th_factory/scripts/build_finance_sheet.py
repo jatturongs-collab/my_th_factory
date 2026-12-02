@@ -407,8 +407,8 @@ class Tab:
                     if s and ("Jitta" in s or "MANUAL" in s):
                         cf = FALLBACK_FILL
                         cm = s
-                    elif s and s.startswith("derived"):
-                        cm = s
+                    elif s and (s.startswith("derived") or spec.get("cite")):
+                        cm = s                       # cite: file:line on every cell (One Report tables)
                     if s:
                         srcs.add(s.split(":")[0].split(" (")[0])
             elif kind in ("f", "link"):
@@ -1779,6 +1779,68 @@ def build(fin, asm, outdir, nq=14, version=None):
     return xlsx, md, errors, meta, model, calc
 
 
+COUNTRIES = [("ph", "ฟิลิปปินส์"), ("sg", "สิงคโปร์"), ("my", "มาเลเซีย"), ("id", "อินโดนีเซีย"), ("vn", "เวียดนาม"),
+             ("us", "สหรัฐอเมริกา")]
+PLANTS = [("htech", "HTECH (บริษัทใหญ่) — เครื่องมือตัดเฉพาะ"), ("hm", "HM — ชิ้นส่วนโลหะ"), ("hv", "HV (เวียดนาม) — เครื่องมือตัด"),
+          ("mdp", "MDP / Mastertech (สหรัฐฯ) — เครื่องมือตัด")]
+
+
+def build_country_tab(model, cols, facts, subtitle):
+    """One Report tables (one_report_factory.py, Tier 1, owner 1 Dec 2569): revenue by country, customer industry
+    (parent and group kept apart), capacity and utilisation per plant. Annual only; every cell cites file:line."""
+    t = model.sheet("GEO", "รายได้ตามประเทศ (Country)")
+    t.title("รายได้ตามประเทศ อุตสาหกรรมลูกค้า และกำลังการผลิต (One Report)", subtitle,
+            "หน่วย: ล้านบาท / ชิ้น / % | ที่มา: 56-1 One Report (Tier 1) ฉบับใหม่สุดที่มีปีนั้น — ทุกช่องมี comment file:line | "
+            "ปีที่ไม่มีในเอกสาร = ว่าง")
+    t.header(cols)
+    g = lambda rid, lab: {"id": f"{rid}_py", "label": lab, "kind": "f", "fmt": "pct", "lvl": 2, "style": "growth",
+                          "guard": [rid, f"{rid}@py"], "f": f"IFERROR([{rid}]/[{rid}@py]-1,\"\")"}
+    rows = [("section", "1. รายได้ตามประเทศ (ล้านบาท)"),
+            {"id": "geo_dom", "label": "ในประเทศ (ไทย)", "kind": "in", "key": "geo_dom", "lvl": 1, "cite": True},
+            g("geo_dom", "% เติบโต YoY")]
+    for c, nm in COUNTRIES:
+        rows += [{"id": f"geo_{c}", "label": nm, "kind": "in", "key": f"geo_{c}", "lvl": 1, "cite": True},
+                 g(f"geo_{c}", "% เติบโต YoY")]
+    rows += [{"id": "geo_for", "label": "รวมต่างประเทศ (ตามเอกสาร)", "kind": "in", "key": "geo_for", "style": "sub", "cite": True},
+             g("geo_for", "% เติบโต YoY"),
+             {"id": "geo_for_chk", "label": "ตรวจสอบ ผลรวม 6 ประเทศ − รวมต่างประเทศ", "kind": "f", "fmt": "check", "style": "check",
+              "guard": "geo_for", "f": "ROUND(" + "+".join(f"[geo_{c}]" for c, _ in COUNTRIES) + "-[geo_for],2)"},
+             {"id": "geo_total", "label": "รวมในและต่างประเทศ (ตามเอกสาร)", "kind": "in", "key": "geo_total", "style": "total", "cite": True},
+             {"id": "geo_rep", "label": "งบฯ: รายได้จากการขาย (Reported)", "kind": "link", "f": "[A:rev_hosp]", "lvl": 1},
+             {"id": "geo_chk", "label": "ตรวจสอบ รวมตามประเทศ − รายได้ในงบ (≠0 = เอกสารนับฐานต่างกัน)", "kind": "f", "fmt": "check",
+              "style": "check", "guard": "geo_total", "f": "IF([geo_rep]=\"\",\"n/a\",ROUND([geo_total]-[geo_rep],2))"},
+             ("section", "1b. สัดส่วนต่อรายได้รวม (%)"),
+             {"id": "geo_dom_pct", "label": "ในประเทศ", "kind": "f", "fmt": "pct", "lvl": 1, "style": "ratio", "guard": "geo_total",
+              "f": "IFERROR([geo_dom]/[geo_total],\"\")"}]
+    for c, nm in COUNTRIES:
+        rows.append({"id": f"geo_{c}_pct", "label": nm, "kind": "f", "fmt": "pct", "lvl": 1, "style": "ratio", "guard": "geo_total",
+                     "f": f"IFERROR([geo_{c}]/[geo_total],\"\")"})
+    rows += [{"id": "geo_for_pct", "label": "ต่างประเทศ", "kind": "f", "fmt": "pct", "lvl": 1, "style": "ratio", "guard": "geo_total",
+              "f": "IFERROR([geo_for]/[geo_total],\"\")"},
+             ("section", "1c. สัดส่วนต่อรายได้ต่างประเทศ (%) — แบบที่ One Report แสดง")]
+    for c, nm in COUNTRIES:
+        rows.append({"id": f"geo_{c}_fpct", "label": nm, "kind": "f", "fmt": "pct", "lvl": 1, "style": "ratio", "guard": "geo_for",
+                     "f": f"IFERROR([geo_{c}]/[geo_for],\"\")"})
+    for who, head in (("grp", "2a. สัดส่วนยอดขายตามอุตสาหกรรมลูกค้า — ทั้งกลุ่มบริษัท (%)"),
+                      ("par", "2b. สัดส่วนยอดขายตามอุตสาหกรรมลูกค้า — บริษัทใหญ่ HTECH เท่านั้น (%) — ห้ามรวมกับ 2a")):
+        rows.append(("section", head))
+        for k, nm in (("auto", "ยานยนต์"), ("hdd", "HDD & Digital Storage"), ("other", "อื่น ๆ")):
+            rows.append({"id": f"ind_{who}_{k}", "label": nm, "kind": "in", "key": f"ind_{who}_{k}", "fmt": "pct", "lvl": 1, "cite": True})
+    rows.append({"id": "ind_grp_hdd_m", "label": "รายได้กลุ่มจากลูกค้า HDD โดยประมาณ (ล้านบาท) = 2a HDD × รายได้ในงบ", "kind": "f",
+                 "lvl": 1, "style": "ratio", "guard": "ind_grp_hdd", "f": "IFERROR([ind_grp_hdd]*[geo_rep],\"\")"})
+    rows.append(("section", "3. กำลังการผลิตและอัตราการใช้ (ชิ้น / %) — จำนวนชิ้นเทียบข้ามปีได้หยาบ (บริษัทเตือนว่าชิ้นงานต่างขนาด)"))
+    for k, nm in PLANTS:
+        rows += [{"id": f"cap_{k}", "label": f"{nm}: กำลังการผลิต", "kind": "in", "key": f"cap_{k}", "fmt": "int", "lvl": 1, "cite": True},
+                 {"id": f"out_{k}", "label": "ผลผลิตจริง", "kind": "in", "key": f"out_{k}", "fmt": "int", "lvl": 2, "cite": True},
+                 {"id": f"util_{k}", "label": "อัตราการใช้กำลังการผลิต", "kind": "in", "key": f"util_{k}", "fmt": "pct", "lvl": 2,
+                  "style": "ratio", "cite": True}]
+    for s in rows:
+        if isinstance(s, tuple):
+            t.section(s[1]); continue
+        t.add_row(s, facts, "C")
+    return t
+
+
 def build_factory(fin, asm, outdir, version, facts, model, quarters, qcols_ttm, acols, fys, sub, warnings):
     """factory mode (phase 3c): single-entity statements (no Separate / Subsidiaries tabs - owner 26 Nov 2569), segment,
     inventory and nature tabs from fs_notes_factory, valuation only with owner-approved assumptions."""
@@ -1800,8 +1862,12 @@ def build_factory(fin, asm, outdir, version, facts, model, quarters, qcols_ttm, 
     build_segment_tab(model, "AREV", "ส่วนงานรายปี (Annual Seg)", "รายได้และกำไรขั้นต้นตามส่วนงาน รายปี (Annual Segments)", acols, facts,
                       "A", segs, src)
     build_factory_nature_tab(model, acols, facts, asub)
+    order += ["A", "AREV", "NAT"]
+    if any(k.split("|")[1].startswith("geo_") for k in fin["facts"]):   # One Report tables (one_report_factory.py)
+        build_country_tab(model, [c for c in acols if c.kind == "q"], facts, asub)
+        order.append("GEO")
     build_valuation_tab(model, asm)
-    order += ["A", "AREV", "NAT", "VAL"]
+    order.append("VAL")
     model.wb._sheets = [model.tabs[k].ws for k in order]
     core = ["rev_hosp", "cogs", "selling", "admin", "np_owners", "total_assets", "total_liab", "total_equity", "cash", "cfo"]
     gaps = [f"C:{k}@{th_q(q)}" for k in core for q in quarters if facts.get("C", k, q)[0] is None]
@@ -1906,6 +1972,9 @@ def main():
     if a.cmd != "build":
         ap.print_help(); return
     fin = json.load(open(a.financials, encoding="utf-8"))
+    orj = os.path.join(os.path.dirname(os.path.abspath(a.financials)), "%s_one_report.json" % fin["ticker"])
+    if os.path.isfile(orj):                          # One Report tables (one_report_factory.py, Tier 1) for the GEO tab
+        fin["facts"].update(json.load(open(orj, encoding="utf-8"))["facts"])
     asm = json.load(open(a.assumptions, encoding="utf-8"))
     xlsx, md, errors, meta, model, calc = build(fin, asm, a.output_dir, a.quarters, a.version)
     print(f"✅ {xlsx}\n✅ {md}")

@@ -81,3 +81,7 @@ Inside a ticker folder:
   capacity/utilization, competitors/customers/substitutes) and no K. Pop phase thresholds for factories (use the
   owner-chosen guru view instead) - `.claude/skills/js_th_factory/references/factory_playbook.md`.
 - Fork vs shared core with `js_th_hospital` - decide at the TMW retro.
+
+## Retired paths - stop and ask (owner 1 Dec 2569)
+- Applies to every agent (Claude, AGY/Antigravity, Codex, Gemini). `C:\ai\`, `C:/ai/`, `/mnt/c/ai/`, `/home/jattu/` are retired. Before reading, writing, or putting into code any of these paths: STOP, tell the owner the file + line + path and what you meant to do, and wait for the owner's yes. Never fall back to them silently.
+- Use `D:\data_lake\` instead (factsheets: `D:\data_lake\TH\<TICKER>\references\<date>_FACTSHEET_*`); paths from `D:\.AI\mydata_bot\config\config.json`. Scan: `python -X utf8 D:\.AI\mydata_bot\scripts\check_legacy_paths.py`.

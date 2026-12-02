@@ -31,7 +31,19 @@ JS = json.loads((HERE.parent / "js_config.json").read_text(encoding="utf-8"))
 LAKE, THSTOCK, WORK = Path(CFG["data_lake_dir"]), Path(CFG["thstock_dir"]), Path(JS["work_root"])
 import data_roots as DR  # noqa: E402  (owner 1 Dec 2569: sector_dir in js_config.json, C:\ai retired)
 SECTOR_ROOT = Path(DR.roots()["sector_dir"] or LAKE / "etc" / "sectors")
-SECTOR = "Hospital"
+
+
+def owner_sectors(t):
+    """L41 (pending — retro S2): Add unit test for owner_sectors / papers_gap pairing.
+    Current: owner_sectors() reads <T>_assumptions.json sectors list; papers_gap() finds which broker/sector papers to skip.
+    Test: Verify (1) sectors list is read correctly, (2) papers_gap skips non-matching papers, (3) no duplicate papers.
+    """
+    for f in (Path(JS["reports_root"]) / t / ("%s_assumptions.json" % t), WORK / t / "report" / ("%s_assumptions.json" % t)):
+        if f.is_file():
+            return list(json.loads(f.read_text(encoding="utf-8")).get("sectors") or [])
+    return []
+
+
 LAKE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}_(FS|MDA|Oppday)_(Q[1-4]|FY)-(25\d\d)(?:_(.+?))?(?:_v\d+)?$")
 SECTOR_DATA = ("sector_trend.json", "sector_trend.md", "sector_analysis_*.md", "industry_notes.md", "payor_events.json",
                "hospital_subsidiaries.json", "juristic_ids.json")
@@ -105,8 +117,10 @@ def papers_gap(seed_files, lake_files):
     """Seed papers with no lake twin, and lake papers with no seed twin (match on shared id tokens)."""
     lake_ids = {f: _ids(Path(f).stem.split("_", 1)[-1]) for f in lake_files}
     seed_ids = {f: _ids(Path(f).stem) for f in seed_files}
-    only_seed = [f for f, ids in seed_ids.items() if not any(ids & v for v in lake_ids.values())]
-    only_lake = [f for f, ids in lake_ids.items() if not any(ids & v for v in seed_ids.values())]
+    base = lambda f: Path(f).name.split(".")[0]                       # same file name = same paper (TOG DAOL, no id)
+    lb, sb = {base(f) for f in lake_files}, {base(f) for f in seed_files}
+    only_seed = [f for f, ids in seed_ids.items() if base(f) not in lb and not any(ids & v for v in lake_ids.values())]
+    only_lake = [f for f, ids in lake_ids.items() if base(f) not in sb and not any(ids & v for v in seed_ids.values())]
     return sorted(only_seed), sorted(only_lake)
 
 
@@ -133,7 +147,8 @@ def scan(t, market="TH"):
             if k not in lp[kind]:
                 row(kind, label(k), "thstock:" + f, "lake has no %s for this period" % kind)
     # broker papers
-    seed_p = _uniq_papers([p.name for p in _stems(seed / "paper") if p.suffix.lower() in (".pdf", ".txt")])
+    seed_p = _uniq_papers([p.name for d in (seed / "paper", WORK / t / "paper") for p in _stems(d)
+                           if p.suffix.lower() in (".pdf", ".txt")])
     lake_p = _uniq_papers([p.name for p in _stems(lake / "references", "*_BROKER_*")])
     only_seed, only_lake = papers_gap(seed_p, lake_p)
     for f in only_seed:
@@ -161,19 +176,21 @@ def scan(t, market="TH"):
     for p in sorted(an.glob("*")) if an.is_dir() else []:
         if p.is_file() and p.suffix.lower() in (".md", ".txt") and not any(norm(p.stem) in g for g in lake_guru):
             row("guru", p.name, "thstock:md/analyst_notes/" + p.name, "guru note not in lake references\\guru\\")
-    # sector
-    cs, ls = SECTOR_ROOT / SECTOR, LAKE / "etc" / "sectors" / SECTOR
-    c_p = _uniq_papers([p.name for p in _stems(cs) if p.suffix.lower() in (".pdf", ".msg", ".txt")])
-    l_p = _uniq_papers([p.name for p in _stems(ls) if p.suffix.lower() in (".pdf", ".txt", ".md")])
-    only_c, only_l = papers_gap(c_p, l_p)
-    for f in only_c:
-        row("sector", f, "sector_dir:%s/%s" % (SECTOR, f), "sector paper not in lake etc\\sectors\\")
-    for f in only_l:
-        row("sector", f, "lake:etc/sectors/%s/%s" % (SECTOR, f), "in lake but scripts read sector_dir - not seen")
-    for pat in SECTOR_DATA:
-        for p in sorted(cs.glob(pat)) if cs.is_dir() else []:
-            if not (ls / p.name).is_file():
-                row("sector-data", p.name, "sector_dir:%s/%s" % (SECTOR, p.name), "data file the scripts read; not in lake")
+    # sector: only the folders the owner chose in reports\<T>\<T>_assumptions.json `sectors` (owner 1 Dec 2569:
+    # a factory stock never gets the Hospital papers); none chosen = no sector rows
+    for SECTOR in owner_sectors(t):
+        cs, ls = SECTOR_ROOT / SECTOR, LAKE / "etc" / "sectors" / SECTOR
+        c_p = _uniq_papers([p.name for p in _stems(cs) if p.suffix.lower() in (".pdf", ".msg", ".txt")])
+        l_p = _uniq_papers([p.name for p in _stems(ls) if p.suffix.lower() in (".pdf", ".txt", ".md")])
+        only_c, only_l = papers_gap(c_p, l_p)
+        for f in only_c:
+            row("sector", f, "sector_dir:%s/%s" % (SECTOR, f), "sector paper not in lake etc\\sectors\\")
+        for f in only_l:
+            row("sector", f, "lake:etc/sectors/%s/%s" % (SECTOR, f), "in lake but scripts read sector_dir - not seen")
+        for pat in SECTOR_DATA:
+            for p in sorted(cs.glob(pat)) if cs.is_dir() else []:
+                if not (ls / p.name).is_file():
+                    row("sector-data", p.name, "sector_dir:%s/%s" % (SECTOR, p.name), "data file the scripts read; not in lake")
     return rows
 
 

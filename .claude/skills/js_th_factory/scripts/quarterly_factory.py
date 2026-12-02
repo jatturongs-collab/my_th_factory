@@ -271,8 +271,17 @@ def build(ticker, quarter, sdir=None, fetch=False):
         flag(integ, x["code"], "warn", x["text"])
     for m in (pk["sector"] or {}).get("missing") or []:
         flag(integ, "SECTOR_MISSING", "warn", "ไม่มีไฟล์ %s ใน %s" % (m, pk["sector"]["folder"]))
-    if pk["sector"]:
-        pass                                         # the leading indicator is the industry data, not CIPA
+    import leading_htech as LH                       # stock-only leading data, references\leading\ (owner 1 Dec 2569: HTECH)
+    pk["leading_stock"] = LH.for_report(ticker, fin, qt["period"])
+    if pk["leading_stock"] is None:
+        import leading_tog as LT                     # TOG: Thai customs HS 9001.50/9001.40 + destinations (owner 1 Dec 2569)
+        pk["leading_stock"] = LT.for_report(ticker, fin, qt["period"])
+    for x in (pk["leading_stock"] or {}).get("stale") or []:
+        flag(integ, x["code"], "warn", x["text"])
+    for m in (pk["leading_stock"] or {}).get("missing") or []:
+        flag(integ, "LEADING_MISSING", "warn", m)
+    if pk["sector"] or pk["leading_stock"]:
+        pass                                         # the leading indicator is the industry / stock-only data, not CIPA
     elif not pk["uses_cipa"]:
         flag(integ, "LEADING_NONE", "warn", "%s: CIPA ไม่เกี่ยวกับธุรกิจนี้ (leading_cipa.SEGMENT ไม่มี %s) — เจ้าของยังไม่เลือกตัวชี้นำ"
              % (ticker, ticker))
@@ -301,6 +310,7 @@ def build(ticker, quarter, sdir=None, fetch=False):
         vals += [x for x in (c["gpm"], c["npm"]) if x is not None]
         vals += [sv[k] for sv in c["seg"].values() for k in ("gpm", "share", "gp_share") if sv.get(k) is not None]
     vals += [r[k] for r in ((pk["leading"] or {}).get("backtest") or []) for k in ("cipa_yoy_f", "seg_yoy_f") if r.get(k) is not None]
+    vals += ((pk["leading_stock"] or {}).get("nums") or {}).get("values") or []
     pk["pct_values"] = {"kind": "pct", "values": vals}
     if any(x["level"] == "stop" for x in integ):
         pk["status"] = "STOP"
@@ -345,6 +355,10 @@ def digest(pk):
         L.append("SECTOR (MOC + OIE, Tier 3 lead, never a company figure) -> %s" % sc["file"])
         for k in ("p1", "p2", "p4", "p5"):
             L += ["  " + x for x in sc["parts"][k] if x.strip()]
+    ls = pk.get("leading_stock")
+    if ls:
+        L.append("LEADING (stock-only, Tier 3 lead, never a company figure) -> %s" % ls["file"])
+        L += ["  " + x for x in ls["body"] if x.strip()]
     L.append("external items: %s" % ", ".join(x["id"] for x in pk["external"]["items"]) or "none")
     return "\n".join(L)
 
@@ -476,6 +490,10 @@ def build_md(pk, nar):
                        ("p4", "7c. อัตราการใช้กำลังการผลิต"), ("p5", "7d. ใครส่งกระดาษและกล่องเข้าไทย")):
             L += ["### " + lab, ""] + sc["parts"][k] + [""]
         L += ["รายละเอียดรายปีและไฟล์ที่ใช้: `%s`" % sc["file"], ""] if sc.get("file") else []
+    elif pk.get("leading_stock"):                     # HTECH: Thai customs + WDC/STX (leading_htech.py, owner 1 Dec 2569)
+        ls = pk["leading_stock"]
+        L += ["", "## 7. ตัวชี้นำ (ศุลกากร + WDC/STX, Tier 3) และ watchlist", ""] + ls["head"] + [""] + ls["body"]
+        L += ["รายละเอียด: `%s`" % ls["file"], ""] if ls.get("file") else []
     elif pk.get("uses_cipa", True):
         L += ["", "## 7. ตัวชี้นำ (CIPA, Tier 3) และ watchlist", ""]
     else:                                            # UTP 28 Nov 2569: camera statistics are not a paper maker's indicator
@@ -517,7 +535,7 @@ def build_md(pk, nar):
         L += ["ไม่มีเอกสารภายนอกหลังสิ้นงวด", ""]
     L += __import__("report_files").section(9)      # §9 appendix: file list filled at render by report_files.fill()
     L += ["---", "ป้ายแหล่ง: Tier 1 = งบ หมายเหตุ MD&A One Report · Tier 2 = Oppday / AGM / company visit · Tier 3 = %s, guru, ThaiVI, โบรกเกอร์ (เบาะแสเท่านั้น)"
-          % ("MOC/OIE (ข้อมูลอุตสาหกรรม)" if pk.get("sector") else "CIPA")]
+          % ("MOC/OIE (ข้อมูลอุตสาหกรรม)" if pk.get("sector") else "ศุลกากร MOC + WDC/STX" if pk.get("leading_stock") else "CIPA")]
     return "\n".join(L) + "\n"
 
 

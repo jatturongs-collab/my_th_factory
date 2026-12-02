@@ -9,6 +9,14 @@ Every table is tied to the statements before it is kept (a failed tie = flag, va
              the period of each table is the statement period whose rev_sales equals its total (tables are not dated)
   boi        note 'การส่งเสริมการลงทุน': sales by promoted / non-promoted x domestic / export  tie: total = rev_sales (FY)
   tax_boi    tax reconciliation row 'การส่งเสริมการลงทุน' (tax effect of BOI, annual notes)
+
+L33 (pending — retro S2): Add extractors for 5 note sections into FACTS.md:
+  - boi/tax_boi: already done ✓
+  - geography:   revenue by geography (domestic/export) — TODO: extract from "รายได้จำแนกตามภูมิศาสตร์" note
+  - mgmt_comp:   management compensation detail — TODO: extract "ค่าตอบแทนผู้บริหาร" from nature notes
+  - related_party: related-party transactions balance — TODO: extract "รายการกับบุคคลที่เกี่ยวโยง" note
+  - commitments: capital commitments from balance sheet note — TODO: extract "ภาระผูกพัน" footnote
+
 Columns: current first, comparative second (as the statements). Units from the '(หน่วย: ...)' row -> THB million.
 """
 import re, sys
@@ -21,13 +29,16 @@ import extract_fs_lake as X  # noqa: E402  (row_cells, parse_num, UNIT_RX, UNIT_
 HEAD_RX = re.compile(r"^\s*(\d{1,2})\s*\.\s*(\S.*)$")      # '9.  สินค้าคงเหลือ', '24.   ข้อมูลทางการเงินจำแนกตามส่วนงาน'
 # order matters: 'วัตถุดิบระหว่างทาง' (UTP) is in transit, not raw material; inv_net = the note's net line when the
 # note shows gross 'รวม' then 'หัก : ค่าเผื่อ...' then 'สินค้าคงเหลือ - สุทธิ' (UTP, L28)
-INV_ROWS = [("inv_fg", r"สินค้าสำเร็จรูป"), ("inv_wip", r"งานระหว่างทำ|สินค้าระหว่างผลิต"),
+INV_ROWS = [("inv_mould", r"วัสดุสิ้นเปลือง\s*-\s*แม่พิมพ์"),   # TOG glass moulds: before the generic 'วัสดุ' supplies row
+            ("inv_fg", r"สินค้าสำเร็จรูป"), ("inv_wip", r"งานระหว่างทำ|สินค้าระหว่างผลิต"),
             ("inv_transit", r"(สินค้า|วัตถุดิบ)ระหว่างทาง"), ("inv_rm", r"วัตถุดิบ"),
             ("inv_supplies", r"วัสดุ|อะไหล่"), ("inv_allow", r"หัก\s*:?\s*ค่าเผื่อ"),
             ("inv_net", r"(รวม)?สินค้าคงเหลือ\s*-?\s*สุทธิ"), ("inv_total", r"รวม"),
             # HTECH English notes (2025 Q1 - 2026 Q2)
             ("inv_fg", r"(?i)finished goods"), ("inv_wip", r"(?i)work[- ]in[- ]process"),
             ("inv_transit", r"(?i)goods in transit"), ("inv_rm", r"(?i)raw materials"),
+            # TOG annual note (cost | NRV | net): glass moulds are a material of their own; spare parts = supplies
+            ("inv_mould", r"(?i)supplies\s*-\s*glass mou?ld"), ("inv_supplies", r"(?i)spare parts|factory supplies"),
             ("inv_allow", r"(?i)less\s*:?\s*allowance"), ("inv_net", r"(?i)net\s*$"), ("inv_total", r"(?i)total\s*$")]
 NATURE = [("exp_chg_inv", r"การเปลี่ยนแปลงในสินค้า"), ("exp_mold", r"ซื้อแม่พิมพ์"),
           ("exp_rm", r"วัตถุดิบ\s*และ\s*วัสดุ|วัตถุดิบใช้ไป"),
@@ -37,13 +48,18 @@ NATURE = [("exp_chg_inv", r"การเปลี่ยนแปลงในส�
           ("exp_da", r"ค่าเสื่อมราคา"), ("exp_utilities", r"ค่าสาธารณูปโภค"), ("exp_freight", r"ค่าขนส่ง"),
           ("exp_tech_fee", r"ค่าบริการทางเทคนิค|ค่าธรรมเนียมทางเทคนิค|ค่าสิทธิ"), ("exp_directors", r"ค่าตอบแทนกรรมการ")]
 # group filer (HTECH) expenses-by-nature rows, Thai + English; own list so single-entity stocks are untouched
-GROUP_NATURE = [("exp_chg_inv", r"การเปลี่ยนแปลงในสินค้า|(?i:changes in finished goods)"),
-                ("exp_inv_allow", r"ขาดทุนจากการลดมูลค่า|ค่าเผื่อการลดมูลค่า|(?i:allowance for diminution)"),
+GROUP_NATURE = [("exp_chg_inv", r"การเปลี่ยนแปลงในสินค้า|(?i:changes in (inventories of )?finished goods)"),
+                # TOG: investment allowance must not fall into the inventory allowance row
+                ("exp_invest_allow", r"ค่าเผื่อการลดลงของมูลค่าเงินลงทุน|(?i:allowance for diminution in value of investment)"),
+                ("exp_inv_allow", r"ขาดทุนจากการลดมูลค่า|ค่าเผื่อการลดมูลค่า|รายการปรับลดลงของมูลค่าสินค้า|(?i:allowance for diminution|reduce cost of inventor)"),
                 ("exp_purchase_fg", r"ซื้อสินค้าสำเร็จรูป|(?i:purchases? of finished goods)"),
                 ("exp_rm", r"วัตถุดิบ\s*และ\s*วัสดุ|วัตถุดิบใช้ไป|(?i:raw materials? and consumables? used)"),
                 ("exp_outsource", r"ต้นทุนจ้างผลิตภายนอก|(?i:outsourcing)"),
                 ("exp_da", r"ค่าเสื่อมราคา|(?i:depreciation)"),
-                ("exp_staff", r"ค่าใช้จ่าย(เกี่ยวกับ)?(ผลประโยชน์)?พนักงาน|(?i:staff costs?)"),
+                # after exp_da: HTECH 'ค่าเสื่อมราคาและค่าตัดจำหน่าย' is one D&A row (TOG lists amortisation apart)
+                ("exp_amort", r"ค่าตัดจำหน่าย|(?i:amortisation)"),
+                ("exp_utilities", r"ค่าสาธารณูปโภค|(?i:utilit)"),
+                ("exp_staff", r"ค่าใช้จ่าย(เกี่ยวกับ)?(ผลประโยชน์)?พนักงาน|เงินเดือนและค่าแรง|(?i:staff costs?|salaries and wages)"),
                 ("exp_mgmt", r"ค่าตอบแทนผู้บริหาร|(?i:management remunerations?)"),
                 ("exp_other", r"ค่าใช้จ่ายอื่น\s*$|(?i:others?\s*$)"),
                 ("exp_nature_total", r"^รวม\s*$|(?i:^total\s*$)")]
@@ -122,7 +138,7 @@ class Notes:
                     key = "inv_net"                 # HTECH: net line labelled just 'สุทธิ'
                 v = nums(cells)
                 if self.group:
-                    v = v[:2] if len(v) == 4 else (v if len(v) == 2 else [])   # group pair of [group x2, company x2]
+                    v = v[:2] if len(v) == 4 else (v if len(v) in (2, 6) else [])   # group pair; TOG annual: consolidated cost | NRV | net
                 if key and len(v) in (2, 6) and key not in got:
                     got[key] = (v, i + 1)
             if "inv_net" in got:                    # gross 'รวม' -> inv_gross; the net line is the total that ties
@@ -173,6 +189,14 @@ class Notes:
                     continue
                 got.setdefault(key, (v[:2], i + 1))
             tot = got.pop("exp_nature_total", None)
+            if sc is not None and tot is None and got and re.search(r"ที่สำคัญ|(?i:significant expenses)",
+                                                                       t + " " + " ".join(lines[max(0, s - 3):s + 6])):
+                # TOG: 'significant expenses' only, no total row - listed as printed, no tie (same rule as TMW)
+                self.ex.flags.append("NOTE nature %s: significant items only, no total - listed, not tied" % name)
+                for col, per in ((0, cur), (1, prior)):
+                    for key, (v, ln) in got.items():
+                        self.put(key, per, v[col] * sc, "%s:L%d %s (listed, no note total)" % (name, ln, "current" if col == 0 else "comparative"), col)
+                return
             if sc is None or tot is None:
                 self.ex.flags.append("NOTE nature %s: no unit / total row" % name)
                 return
@@ -214,6 +238,14 @@ class Notes:
     def segments_group(self, lines, name, candidates):
         """HTECH: per row [seg1 cur, seg1 prior, seg2 cur, seg2 prior, ..., total cur, total prior];
         revenue = 'รายได้จากลูกค้าภายนอก' (external, ties to rev_sales); GP = 'กำไร(ขาดทุน)ขั้นต้น'"""
+        # TOG layout: found by its column header anywhere in the file - prose like '1.Plastic and glass lens ...' under
+        # 'Segment information' looks like a new numbered heading and cuts the section before the table
+        hdrs = [h for h, ln in enumerate(lines) if re.search(r"รวมส่วนงาน|(?i:total segments)", ln) and re.search(r"ตัดบัญชี|(?i:eliminat)", ln)]
+        if hdrs:
+            for h in hdrs:
+                self.segments_local_export(lines, name, candidates, h, min(len(lines), h + 40),
+                                           unit_in(lines, max(0, h - 8), h + 1))
+            return
         for t, s, e in find(lines, r"ส่วนงาน|(?i:segment)", True):
             sc = unit_in(lines, s, e)
             names = []
@@ -263,6 +295,76 @@ class Notes:
                         if gp:
                             self.put("seg%d_gp" % (n + 1), per, gp[0][2 * n + col] * sc,
                                      "%s:L%d %s" % (name, gp[1], "current" if col == 0 else "comparative"), rank)
+
+    def segments_local_export(self, lines, name, candidates, s, e, sc):
+        """TOG: columns = segment 1..n | total segments | eliminations | consolidated, each [cur, prior]; external revenue
+        = rows '- ในประเทศ' + '- ต่างประเทศ' (no external total row); GP row 'กำไร(ขาดทุน)ขั้นต้น'. The eliminations
+        column is kept as its own last segment (inter-segment GP, as printed) so segments + eliminations = consolidated.
+        Returns True when the section had this layout (handled), else False (HTECH / single-entity paths)."""
+        hdr_i = next((i for i in range(s, e) if re.search(r"รวมส่วนงาน|(?i:total segments)", lines[i])
+                      and re.search(r"ตัดบัญชี|(?i:eliminat)", lines[i])), None)
+        if hdr_i is None or sc is None:
+            return False
+        hdr = [c for c in (X.row_cells(lines[hdr_i]) or []) if c.strip()]
+        k_tot = next(k for k, c in enumerate(hdr) if re.search(r"รวมส่วนงาน|(?i:total segments)", c))
+        seg_names = [re.sub(r"\s+", " ", c).strip() for c in hdr[:k_tot]] + ["รายการตัดบัญชีระหว่างส่วนงาน"]
+        ncol = k_tot + 3                                   # segments + total + eliminations + consolidated
+        rows = {}
+        for i in range(hdr_i + 1, e):
+            cells = X.row_cells(lines[i])
+            if not cells:
+                continue
+            lab = label(cells, True).strip()
+            v = nums(cells)
+            if re.match(r"กำไร\s*(\(ขาดทุน\))?\s*ขั้นต้น|(?i:gross profit)", lab) and len(v) == 2 * (k_tot + 1):
+                # TOG Q3-2568: GP printed for the segments and consolidated only (total / eliminations blank)
+                v = v[:2 * k_tot] + [None, None, None, None] + v[2 * k_tot:]
+            if len(v) != 2 * ncol:
+                if rows.get("gp"):
+                    break                                  # next table (9M / geographic) starts
+                continue
+            if re.match(r"-?\s*(ในประเทศ|(?i:local))", lab):
+                rows["loc"] = (v, i + 1)
+            elif re.match(r"-?\s*(ต่างประเทศ|(?i:export))", lab):
+                rows["exp"] = (v, i + 1)
+            elif re.match(r"กำไร\s*(\(ขาดทุน\))?\s*ขั้นต้น|(?i:gross profit)", lab):
+                rows["gp"] = (v, i + 1)
+                break
+        if not all(k in rows for k in ("loc", "exp", "gp")):
+            self.ex.flags.append("NOTE segments %s:L%d local/export layout incomplete %s" % (name, hdr_i + 1, sorted(rows)))
+            return True
+        self.segment_names = {n + 1: nm for n, nm in enumerate(seg_names)}
+        (lv, li), (xv, xi), (gv, gi) = rows["loc"], rows["exp"], rows["gp"]
+        ext = [lv[j] + xv[j] for j in range(2 * ncol)]
+        for col, rank in ((0, 0), (1, 1)):
+            segs = [ext[2 * n + col] for n in range(k_tot)]
+            cons = ext[2 * (k_tot + 2) + col]
+            if abs(sum(segs) - cons) > 1.0:
+                self.ex.flags.append("NOTE TIE segments %s:L%d external %s != consolidated %.3f" % (name, li, segs, cons))
+                continue
+            tol = TOL if sc < 1 else 1.0 + TOL             # FY notes in ล้านบาท are rounded (TOG FY-2564: 1,838 vs 1,837.578)
+            hit = [p for p in candidates if self.f("rev_sales", p) is not None and abs(cons * sc - self.f("rev_sales", p)) <= tol]
+            if len(hit) != 1:
+                self.ex.flags.append("NOTE segments %s:L%d total %.3f matches %s of %s - skipped" % (
+                    name, li, cons * sc, hit or "no period", candidates))
+                continue
+            per, tag = hit[0], "current" if col == 0 else "comparative"
+            gcons = gv[2 * (k_tot + 2) + col]
+            gel = gv[2 * (k_tot + 1) + col]
+            gsrc = ""
+            if gel is None:                                # eliminations not printed: consolidated - segments (arithmetic)
+                gel = gcons - sum(gv[2 * n + col] for n in range(k_tot))
+                gsrc = " (ตัดบัญชี = งบรวม − ส่วนงาน)"
+            gps = [gv[2 * n + col] for n in range(k_tot)] + [gel]
+            if abs(sum(gps) - gcons) > 1.0:
+                self.ex.flags.append("NOTE TIE segments %s:L%d GP %s != consolidated %.3f" % (name, gi, gps, gv[2 * (k_tot + 2) + col]))
+                gps = None
+            for n in range(k_tot + 1):
+                self.put("seg%d_rev" % (n + 1), per, (segs[n] if n < k_tot else 0.0) * sc,
+                         "%s:L%d+L%d %s (ในประเทศ + ต่างประเทศ)" % (name, li, xi, tag), rank)
+                if gps:
+                    self.put("seg%d_gp" % (n + 1), per, gps[n] * sc, "%s:L%d %s%s" % (name, gi, tag, gsrc if n == k_tot else ""), rank)
+        return True
 
     def segments(self, lines, name, candidates):
         """candidates: period keys this notes file can hold (current + comparative, each duration)"""

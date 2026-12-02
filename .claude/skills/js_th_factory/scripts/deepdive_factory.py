@@ -227,11 +227,14 @@ def leading(sdir, ticker, q_last):
     d = S.load_json(p)
     if not d:
         return {"file": None, "quarter": lab}
-    bt = [r for r in d.get("backtest") or [] if r.get("seg_yoy") is not None and r.get("cipa_yoy") is not None]
-    return {"file": p, "report": "reports/%s/%s_leading_%s.md" % (ticker, ticker, lab), "quarter": lab, "segment": d.get("segment"),
+    # leading_cipa: 'cipa_yoy'; leading_tog (owner 1 Dec 2569): 'export_yoy' (Thai customs) - same role in the digest
+    lead = lambda r: r.get("cipa_yoy", r.get("export_yoy"))
+    bt = [r for r in d.get("backtest") or [] if r.get("seg_yoy") is not None and lead(r) is not None]
+    return {"file": p, "report": "reports/%s/%s_leading_%s.md" % (ticker, ticker, lab), "quarter": lab, "segment": (d.get("segment") or {}).get("name") if isinstance(d.get("segment"), dict) else d.get("segment"),
             "n": d.get("n"), "hits": d.get("hits"), "beta": d.get("beta"),
-            "pairs": [{"q": r["q"], "seg_yoy": r["seg_yoy"], "cipa_yoy": r["cipa_yoy"]} for r in bt[-6:]],
-            "nowcast": d.get("nowcast") or {}}
+            "pairs": [{"q": r["q"], "seg_yoy": r["seg_yoy"], "cipa_yoy": lead(r)} for r in bt[-6:]],
+            "nowcast": d.get("nowcast") or {},
+            "lead_name": "CIPA" if any("cipa_yoy" in r for r in d.get("backtest") or []) else "ส่งออกไทย HS 90015000"}
 
 
 def peer_rows(asm, ticker):
@@ -596,15 +599,19 @@ def digest(p):
     ld = p.get("leading") or {}
     if ld.get("file"):
         w("  LEADING (Tier 3 lead, never a table figure) %s -> %s" % (ld["file"], ld["report"]))
-        w("    segment %s vs CIPA: backtest n=%s, direction hits %s/%s, beta %s (segment YoY ≈ beta × CIPA YoY)%s" % (
-            ld.get("segment"), ld.get("n"), ld.get("hits"), ld.get("n"), f2(ld.get("beta")),
+        ln = ld.get("lead_name") or "CIPA"
+        w("    segment %s vs %s: backtest n=%s, direction hits %s/%s, beta %s (segment YoY ≈ beta × lead YoY)%s" % (
+            ld.get("segment"), ln, ld.get("n"), ld.get("hits"), ld.get("n"), f2(ld.get("beta")),
             " — sample < 8, small" if (ld.get("n") or 0) < 8 else ""))
-        w("    pairs " + "; ".join("%s seg %+.1f%% / CIPA %+.1f%%" % (x["q"], x["seg_yoy"], x["cipa_yoy"]) for x in ld["pairs"]))
+        w("    pairs " + "; ".join("%s seg %+.1f%% / %s %+.1f%%" % (x["q"], x["seg_yoy"], ln, x["cipa_yoy"]) for x in ld["pairs"]))
         nc = ld.get("nowcast") or {}
+        if "series" not in nc and nc.get("yoy") is not None:      # leading_tog: one series {q, months, value, yoy}
+            nc = {"quarter": nc.get("q"), "series": [{"name": ln, "yoy": nc["yoy"], "months": nc.get("months")}]}
         got = [x for x in nc.get("series") or [] if x.get("yoy") is not None]
         w("    nowcast %s: %s" % (nc.get("quarter") or "-", "; ".join(
             "%s %+.1f%% (%s)" % (x["name"], x["yoy"], ",".join(x.get("months") or [])) for x in got) or "ยังไม่มีเดือนของ CIPA ที่ประกาศแล้ว"))
-        w("    scenarios of leading_cipa.py are DEFAULT assumptions - the owner sets them; not copied here")
+        if ln == "CIPA":
+            w("    scenarios of leading_cipa.py are DEFAULT assumptions - the owner sets them; not copied here")
     elif p.get("sector_data"):
         w("  LEADING: อุตสาหกรรม MOC + OIE (Tier 3, sector_paper.py) แทน CIPA — ดู SECTOR DATA ด้านล่าง")
     else:

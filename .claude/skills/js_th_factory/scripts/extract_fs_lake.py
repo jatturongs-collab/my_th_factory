@@ -54,34 +54,39 @@ LABELS = {
         ("selling", [r"ค่าใช้จ่ายในการขาย", r"(ต้นทุน|ค่าใช้จ่าย)ในการจัดจำหน่าย", r"selling (and distribution )?expenses?", r"distribution costs?"]),
         ("admin", [r"ค่าใช้จ่ายในการบริหาร", r"administrative expenses?"]),
         # HTECH: FX gain in the revenue section and FX loss in the expense section, two rows (fx_gl = gain - loss)
-        ("fx_gain", [r"กำไรจากอัตราแลกเปลี่ยน\s*$", r"gains? on exchange rates?\s*$",
+        ("fx_gain", [r"กำไรจากอัตราแลกเปลี่ยน\s*$", r"gains? on exchange( rates?)?\s*$",
                      r"กำไร\s*\(ขาดทุน\)\s*จากอัตราแลกเปลี่ยน\s*$", r"gain \(loss\) on exchange rates?\s*$"]),
-        ("fx_loss", [r"ขาดทุนจากอัตราแลกเปลี่ยน\s*$", r"loss(es)? on exchange rates?\s*$"]),
+        ("fx_loss", [r"ขาดทุนจากอัตราแลกเปลี่ยน\s*$", r"loss(es)? on exchange( rates?)?\s*$"]),
         ("fx_gl", [r"(กำไร|ขาดทุน|\(กำไร\)|กำไร\s*\(ขาดทุน\)).*อัตราแลกเปลี่ยน", r"(gains?|loss(es)?).*exchange"]),
         ("other_exp", [r"ค่าใช้จ่ายอื่น", r"other expenses?"]),
         # UTP fire: loss FY-2565 inside operating profit, insurance compensation FY-2566 a sub-item of 'รายได้อื่น'
         # (still inside its unlabelled subtotal) - own keys so the workbook shows them as one row apart (L28)
-        ("fire_loss", [r"ผลเสียหายจาก(ไฟไหม้|เพลิงไหม้)"]),
-        ("fire_comp", [r"เงินชดเชยความเสียหายจาก(ไฟไหม้|เพลิงไหม้)"]),
+        # TOG OP1 fire (19 Apr 2569, note 20): write-off of damaged assets + insurance compensation (owner 1 Dec 2569: fire_gl, outside core)
+        ("fire_loss", [r"ผลเสียหายจาก(ไฟไหม้|เพลิงไหม้)", r"ขาดทุนจากการตัดจำหน่ายสินทรัพย์ที่เสียหาย",
+                       r"loss on write-?off of damaged assets"]),
+        ("fire_comp", [r"เงินชดเชยความเสียหายจาก(ไฟไหม้|เพลิงไหม้)", r"รายได้ค่าสินไหมทดแทนจากประกันภัย",
+                       r"insurance compensation income"]),
         # HTECH FY-2568: goodwill impairment inside operating profit - own key, flagged as a possible one-off for the owner
         ("impairment", [r"ขาดทุนจากการด้อยค่า(ของ)?ค่าความนิยม", r"impairment loss on goodwill"]),
         ("total_exp", [r"รวมค่าใช้จ่าย", r"total expenses?"]),
         ("op_profit", [r"กำไร(ขาดทุน)?\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน",
                        # HTECH: literal '(ขาดทุน)'; English files call operating profit 'from continuing operations'
-                       r"กำไร\s*\(ขาดทุน\)\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"profit \(loss\) from continuing operations", r"(profit|income) from operat", r"operating profit"]),
+                       r"กำไร\s*\(ขาดทุน\)\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน", r"profit \(loss\) from continuing operations", r"profit \(loss\) from operat",r"(profit|income) from operat", r"operating profit"]),
         ("fin_cost", [r"ต้นทุนทางการเงิน", r"finance costs?"]),
+        # TOG: share of associates between operating profit and PBT (workbook row 'assoc'); not the OCI share further down
+        ("share_assoc", [r"ส่วนแบ่ง(?!.*เบ็ดเสร็จ).*(กำไร|ขาดทุน).*บริษัทร่วม", r"share of (profit|loss)( \((profit|loss)\))? from investments? in associate"]),
         ("pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้", r"กำไร\s*\(ขาดทุน\)\s*ก่อน(ค่าใช้จ่าย)?ภาษีเงินได้",
                  r"profit \(loss\) before (corporate )?(income )?tax", r"profit before (income )?tax"]),
         # UTP '(ค่าใช้จ่าย) รายได้ภาษีเงินได้' must match before the OCI 'ภาษีเงินได้' row further down (L28)
         ("tax", [r"\(?(ค่าใช้จ่าย|รายได้)\)?\s*\(?(ค่าใช้จ่าย|รายได้)?\)?\s*ภาษีเงินได้\s*$", r"ภาษีเงินได้\s*$",
-                 r"(income )?tax (expenses?|income)\s*$"]),
+                 r"(income )?tax (expenses?|income)\s*$", r"income tax\s*$", r"income tax (revenue|income)\s*\(expenses?\)\s*$"]),
         ("np", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*$", r"กำไร\s*(\(ขาดทุน\))?\s*(สุทธิ)?\s*สำหรับ(งวด|ปี)\s*$",
                 r"profit \(loss\) for the (period|preriod|year)\s*$", r"(net )?profit for the (period|year)\s*$"]),
         ("total_ci", [r"กำไร(ขาดทุน)?เบ็ดเสร็จรวมสำหรับ", r"total comprehensive income"]),
         # group filers (HTECH): profit split under 'การแบ่งปันกำไร' - first occurrence = profit, not comprehensive income
         ("np_owners", [r"ส่วนที่เป็นของบริษัทใหญ่", r"(owners|equity holders) of the (parent|company)"]),
         ("np_nci", [r"ส่วนที่เป็นของส่วนได้เสียที่ไม่มีอำนาจควบคุม", r"non-controlling interests?"]),
-        ("eps", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*\(บาท\)", r"กำไร\s*\(ขาดทุน\)\s*ต่อหุ้นขั้นพื้นฐาน", r"earnings per share \(unit", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*\(หน่วย", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*(\(บาท\))?\s*$", r"basic earnings per share \(baht\)"]),
+        ("eps", [r"กำไร(ขาดทุน)?\s*สำหรับ(งวด|ปี)\s*\(บาท\)", r"กำไร\s*\(ขาดทุน\)\s*ต่อหุ้นขั้นพื้นฐาน", r"earnings per share \(unit", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*\(หน่วย", r"กำไรต่อหุ้นขั้นพื้นฐาน\s*(\(บาท\))?\s*$", r"basic earnings per share \(baht\)", r"basic earnings per share\s*$"]),
     ],
     "BS": [
         ("cash", [r"เงินสดและรายการเทียบเท่าเงินสด", r"cash and cash equivalents"]),
@@ -96,13 +101,15 @@ LABELS = {
         ("mold_deferred", [r"ค่าแม่พิมพ์การผลิตรอตัดจ่าย", r"deferred (production )?mou?lds?"]),
         ("total_nca", [r"รวมสินทรัพย์ไม่หมุนเวียน", r"total non-current assets"]),
         ("total_assets", [r"รวมสินทรัพย์\s*$", r"total assets\s*$"]),
-        ("payables", [r"เจ้าหนี้การค้า", r"trade (accounts )?(and other )?payables?"]),
-        ("st_debt", [r"เงินเบิกเกินบัญชี", r"เงินกู้ยืมระยะสั้น", r"short-term (loans?|borrowings?)", r"bank overdrafts?"]),
+        ("payables", [r"เจ้าหนี้การค้า", r"trade (accounts )?(and other )?(current )?payables?"]),
+        ("st_debt", [r"เงินเบิกเกินบัญชี", r"เงินกู้ยืมระยะสั้น", r"short-term (?!loans? to)(loans?|borrowings?)", r"bank overdrafts?"]),  # TOG: '... loans to related party' = an asset
         ("lease_cur", [r"ส่วนของหนี้สินตามสัญญาเช่าที่ถึง"]),           # HTECH: two-line label (heading row + 'กำหนดชำระภายในหนึ่งปี')
-        ("lease_lt", [r"หนี้สินตามสัญญาเช่า\s*-?\s*สุทธิจาก", r"lease liabilities,? net of current", r"หนี้สินตามสัญญาเช่า\s*$", r"lease liabilities\s*$"]),
+        ("lease_lt", [r"หนี้สินตามสัญญาเช่า\s*-?\s*สุทธิจาก", r"lease liabilities\s*(,|-)?\s*net of current", r"หนี้สินตามสัญญาเช่า\s*$", r"lease liabilities\s*$"]),
         ("lease_cur", [r"หนี้สินตามสัญญาเช่า\s*-?\s*ส่วนที่ถึงกำหนด", r"current portion of lease"]),
-        ("lt_debt_cur", [r"เงินกู้ยืมระยะยาว.*ส่วนที่ถึงกำหนด", r"current portion of long-term", r"ส่วนของหนี้สินระยะยาวที่ถึง"]),
-        ("lt_debt", [r"เงินกู้ยืมระยะยาว", r"long-term (loans?|borrowings?)"]),
+        ("lt_debt_cur", [r"เงินกู้ยืมระยะยาว(?!.*สุทธิจาก).*ส่วนที่ถึงกำหนด",  # TOG: '... - สุทธิจากส่วนที่ถึงกำหนด' = the long-term part
+                          r"current portion of long-term (?!loans? to)", r"ส่วนของหนี้สินระยะยาวที่ถึง",
+                          r"ส่วนของเงินกู้ยืมระยะยาว(จากธนาคาร)?ที่ถึงกำหนด"]),   # TOG Q3-2569 Thai: two-line label
+        ("lt_debt", [r"เงินกู้ยืมระยะยาว", r"long-term (?!loans? to)(loans?|borrowings?)"]),
         ("total_cl", [r"รวมหนี้สินหมุนเวียน", r"total current liabilities"]),
         ("total_ncl", [r"รวมหนี้สินไม่หมุนเวียน", r"total non-current liabilities"]),
         ("total_liab", [r"รวมหนี้สิน\s*$", r"total liabilities\s*$"]),
@@ -116,19 +123,20 @@ LABELS = {
         ("cf_pbt", [r"กำไร(ขาดทุน)?\s*ก่อน(ค่าใช้จ่าย)?ภาษี", r"กำไร\s*\(ขาดทุน\)\s*ก่อน(ค่าใช้จ่าย)?ภาษี",
                     r"profit \(loss\) before (corporate )?(income )?tax", r"profit before (income )?tax"]),
         ("cf_da", [r"ค่าเสื่อมราคา", r"depreciation"]),
-        ("cf_fx_unreal", [r"(กำไร|ขาดทุน|\(กำไร\)).*อัตราแลกเปลี่ยน.*ยังไม่เกิดขึ้น", r"unrealised.*exchange"]),
+        ("cf_fx_unreal", [r"(กำไร|ขาดทุน|\(กำไร\)).*อัตราแลกเปลี่ยน.*ยังไม่เกิดขึ้น", r"unreali[sz]ed.*exchange"]),
         ("cfo", [r"(กระแส)?เงินสดสุทธิ\s*(ได้มาจาก|จาก|ใช้ไปใน|\(?ใช้ไปใน\)?)?\s*\(?(ใช้ไปใน)?\)?\s*กิจกรรมดำเนินงาน",
                  r"net cash (flows? )?(from|provided by|generated from|\(used in\)) operating",
-                 r"เงินสดสุทธิ\s*ได้มา\s*\(ใช้ไป\)\s*(จาก|ใน)\s*กิจกรรมดำเนินงาน", r"net cash flows? from \(used in\) operating"]),
+                 r"เงินสดสุทธิ\s*ได้มา\s*\(ใช้ไป\)\s*(จาก|ใน)\s*กิจกรรมดำเนินงาน", r"net cash flows? from \(used in\) operating", r"net cash from \(used in\) operating"]),
         ("capex_ppe", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*ที่ดิน\s*อาคาร", r"ซื้อที่ดิน\s*อาคาร",
                        r"(เงินสด)?จ่าย(ซื้อ|ใน(การ)?ซื้อ)\s*สินทรัพย์ถาวร", r"(acquisition|purchase)s? of (property|plant)",
-                       r"cash paid for fixed assets? acquisition"]),
-        ("capex_intang", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*สินทรัพย์ไม่มีตัวตน", r"(acquisition|purchase)s? of intangible", r"cash paid for intangible assets? acquisition"]),
+                       r"cash paid for fixed assets? acquisition", r"cash paid for (the )?purchases? of property"]),
+        ("capex_intang", [r"เงินสดจ่าย(ใน)?(การ)?ซื้อ\s*สินทรัพย์ไม่มีตัวตน", r"(acquisition|purchase)s? of intangible", r"cash paid for intangible assets? acquisition",
+                      r"cash paid for (the )?purchases? of intangible"]),
         ("capex_mold", [r"ค่าแม่พิมพ์การผลิตรอตัดจ่าย", r"deferred (production )?mou?ld"]),
-        ("cfi", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมลงทุน", r"net cash.*investing"]),
+        ("cfi", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมลงทุน", r"net cash.*investing", r"cash flows? (from \(used in\)|used in) investing"]),
         ("div_nci", [r"เงินปันผลจ่าย(จาก|โดย)?บริษัทย่อย", r"dividends? paid (by|from) subsidiar"]),
         ("div_paid", [r"เงินปันผลจ่าย", r"จ่ายเงินปันผล", r"dividends? paid"]),
-        ("cff", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมจัดหาเงิน", r"net cash.*financing"]),
+        ("cff", [r"(กระแส)?เงินสดสุทธิ.*กิจกรรมจัดหาเงิน", r"net cash.*financing", r"cash flows? (from \(used in\)|used in) financing"]),
         ("capex_payable", [r"เจ้าหนี้จากการซื้อ(สินทรัพย์|ที่ดิน)", r"payables? (for|from) (the )?(purchase|acquisition)"]),
     ],
 }
@@ -136,7 +144,7 @@ COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for s
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
 CASH_PAYMENTS = {"capex_ppe", "capex_intang", "capex_mold", "div_paid", "div_nci"}   # YTD can only grow (L32)
-ZERO_IF_ABSENT = {"other_exp", "fire_loss", "fire_comp", "impairment"}      # one-off rows that appear only in the period they happen (L28)
+ZERO_IF_ABSENT = {"other_exp", "fire_loss", "fire_comp", "impairment", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
          ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
@@ -146,6 +154,8 @@ DUR_RX = [(3, re.compile(r"สาม\s*เดือน|three[- ]month", re.I)), 
           (9, re.compile(r"เก้า\s*เดือน|nine[- ]month", re.I)), (12, re.compile(r"สำหรับ\s*ปี|for the years?", re.I))]
 UNIT_RX = re.compile(r"(หน่วย|unit)\s*:?\s*(ล้านบาท|พันบาท|บาท|million baht|thousand baht|baht)", re.I)
 UNIT_SCALE = {"ล้านบาท": 1.0, "million baht": 1.0, "พันบาท": 1e-3, "thousand baht": 1e-3, "บาท": 1e-6, "baht": 1e-6}
+SPLIT_DM_RX = re.compile(r"\b\d{1,2}\s+(January|February|March|April|May|June|July|August|September|October|November|December"
+                         r"|มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)\b", re.I)
 NOTE_RX = re.compile(r"^[1-9]\d?(\.\d{1,2})?$")           # '2', '20', '20.3' (a note column); never '0' or a thousands figure
 
 
@@ -187,10 +197,19 @@ def values_of(cells, note_col=None, group=False):
     nums = [(i, c, v) for i, (c, v) in enumerate((c, parse_num(c)) for c in cells) if i > 0 and v is not None]
     if note_col is not None:
         kept = [x for x in nums if not (x[0] <= note_col and NOTE_RX.match(x[1]))]
-        if kept:                                        # nothing left = they were small values, not notes
+        if kept and not (group and len(nums) == 4 and len(kept) == 3):   # group: 4 values = 4 figures, none is a note
             nums = kept
-    while len(nums) > 2 and NOTE_RX.match(nums[0][1]):
-        nums.pop(0)
+    while len(nums) > (4 if group else 2) and NOTE_RX.match(nums[0][1]):
+        nums.pop(0)                                         # group: 4 small values are figures (TOG finance income 64 | 114 | 899 | 126)
+    if group and len(nums) > 4:
+        # TOG: a stray '0' or a working-column figure sits in the cell right next to a real value (no blank cell between),
+        # e.g. '2496963 | 0 | 2476017' or '630000000 | 573750000' - drop each value glued to the previous kept one
+        kept = [nums[0]]
+        for x in nums[1:]:
+            if x[0] != kept[-1][0] + 1:
+                kept.append(x)
+        if len(kept) == 4:
+            nums = kept
     if group:
         # group filer: [group current, group prior, company current, company prior] -> the group pair (owner 1 Dec 2569)
         while len(nums) > 4 and nums[-1][2] == 0:          # HTECH FY-2568 cash flow: stray trailing '0' cell
@@ -251,6 +270,8 @@ class Extractor:
         e, item, per = key.split("|")
         if rank == 0:
             self.orig.setdefault(per, set()).add(item)
+        elif self.group and old is None and per in self.orig and item not in self.orig[per] and v == 0:
+            return                                   # a 0 comparative row = the original filing's missing row
         elif self.group and old is None and per in self.orig and item not in self.orig[per]:
             # the original filing of this period was read and has no such row: a later comparative shows it after a
             # reclassification (HTECH 2025 filings split FX out of admin / other income) - the original filing wins
@@ -294,8 +315,21 @@ class Extractor:
                 continue
             if st:
                 continue
+            if not blk["live"] and GROUP_RX.search(joined) and COMPANY_RX.search(joined):
+                blk["group"] = True                 # TOG: the entity header row comes before the (split) date row
+                self.group = True
             if not blk["live"]:
                 hd = fiscal.header_dates(joined)
+                if not hd and blk["st"] == "BS":
+                    # TOG: no 'As at' row - the column header splits the date: '31 March | 31 December' then '2026 | 2025'
+                    dm = SPLIT_DM_RX.search(joined)
+                    yr = re.search(r"\b(20\d\d|25\d\d)\b", joined)
+                    if dm and not yr:
+                        blk["dm"] = dm.group(0)
+                    elif yr and blk.get("dm"):
+                        hd = fiscal.header_dates("As at %s %s" % (blk["dm"], yr.group(1)))
+                        if hd and hd[0][0] != end_d:
+                            hd = []                 # not this file's date: keep waiting (it may still be a template)
                 if hd:
                     d = hd[0][0]
                     dur = 0 if blk["st"] == "BS" else next((n for n, rx in DUR_RX if rx.search(joined)), None)
@@ -339,6 +373,12 @@ class Extractor:
                 key = match(blk["st"], pending + " " + first)
             elif blk.get("group") and pending and vals and match(blk["st"], pending) == "eps":
                 key = "eps"                     # HTECH: EPS heading row, figure on the owners-of-the-parent row below
+            if blk["st"] == "IS" and key == "eps" and not vals:
+                blk["eps_open"] = True          # TOG: heading, then 1-2 label rows, then the figure row
+            elif blk.get("eps_open") and vals:
+                if key != "eps" and abs(vals[0]) < 1000:
+                    key = "eps"                 # 'กำไรส่วนที่เป็นของผู้ถือหุ้นของบริษัทฯ (บาท)' / 'the Company (Baht)'
+                blk["eps_open"] = False
             if vals is None:
                 if key:
                     self.flags.append("AMBIGUOUS ROW skipped %s:L%d %s: %s" % (name, i + 1, first, cells[1:]))
@@ -389,9 +429,16 @@ class Extractor:
                             self.facts.get(prev[q].replace("|%s|" % key, "|rev_sales|")):
                         # the earlier statement was read but has no such row (UTP fire loss only in FY-2565) = 0
                         b = {"v": 0.0, "src": "no %s row in %s statement (= 0)" % (key, prev[q].split("|")[2])}
+                    ytd_k = "C|%s|%s" % (key, ["", "", "6M%d", "9M%d", "FY%d"][q] % y)
+                    q_rev = self.facts.get("C|rev_sales|%dQ%d" % (y, q))
+                    if a is None and b is not None and key in ZERO_IF_ABSENT and \
+                            self.facts.get(ytd_k.replace("|%s|" % key, "|rev_sales|")) and \
+                            not (q_rev and q_rev["rank"] < 2):     # a filed 3M statement without the row = the quarter is 0 (TOG Q2-2566)
+                        # TOG FY-2567: 9M shows an FX loss row, the FY statement has none (net gain) = 0, Q4 reverses it
+                        a = {"v": 0.0, "src": "no %s row in %s statement (= 0)" % (key, ytd_k.split("|")[2])}
                     if qk in self.facts or a is None or b is None:
                         continue
-                    if key in CASH_PAYMENTS and a["v"] * b["v"] > 0 and abs(a["v"]) < abs(b["v"]):
+                    if key in CASH_PAYMENTS and a["v"] * b["v"] > 0 and abs(a["v"]) < abs(b["v"]) - 0.001:  # equal YTD = no payment, not a decrease
                         # a cash payment cannot shrink from one YTD to the next: the quarter flips sign (memory.md L32)
                         self.flags.append("YTD DECREASE C|%s|%dQ%d: %s %.3f < %s %.3f (%s; %s)" % (
                             key, y, q, ["", "", "6M", "9M", "FY"][q], a["v"], ["", "", "Q1", "6M", "9M"][q], b["v"], a["src"], b["src"]))
@@ -440,7 +487,8 @@ class Extractor:
             self.facts["%s|fx_core_pl|%s" % (e, p)] = {"v": used, "rank": 2, "src": "derived: " + how}
             # fire loss (-) / insurance compensation (+) is a one-off: out of core profit too, same ETR (owner 27 Nov 2569)
             fl, fc = g("fire_loss"), g("fire_comp")
-            fire = (fl["v"] if fl else 0.0) + (fc["v"] if fc else 0.0)
+            # loss sign as printed differs: UTP negative inside operating profit, TOG positive in the expense section
+            fire = -abs(fl["v"] if fl else 0.0) + (fc["v"] if fc else 0.0)
             if fl or fc:
                 self.facts["%s|fire_core_pl|%s" % (e, p)] = {"v": fire, "rank": 2, "src": "derived: fire_loss + fire_comp (%s)" % (
                     "; ".join(x["src"] for x in (fl, fc) if x))}
@@ -515,7 +563,7 @@ class Extractor:
             per[p][key] = v["v"]
         checks = [("assets = liabilities + equity", "total_assets", ("total_liab", "total_equity")),
                   ("L&E total", "total_le", ("total_liab", "total_equity")),
-                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "other_income", "fin_inc", "fx_gain")),
+                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "other_income", "fin_inc", "fx_gain", "fire_comp")),
                   ("cost lines = total expenses", "total_exp", ("cogs", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment")),
                   ("PBT + tax = NP", "np", ("pbt", "tax")),
                   ("current + non-current assets", "total_assets", ("total_ca", "total_nca")),

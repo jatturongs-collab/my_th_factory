@@ -37,6 +37,9 @@ class Labels(unittest.TestCase):
         self.assertEqual(X.match("CF", "เงินปันผลจ่าย"), "div_paid")
         self.assertEqual(X.match("CF", "เงินสดสุทธิได้มา(ใช้ไป)จากกิจกรรมดำเนินงาน"), "cfo")
         self.assertEqual(X.match("BS", "Total shareholders' equity attributable to owners of the parent"), "equity_owners")
+        # FY-2568 / Q3-2568 English editions (owner 1 Dec 2569): 'current' payables, US spelling 'Unrealized'
+        self.assertEqual(X.match("BS", "Trade and other current payables"), "payables")
+        self.assertEqual(X.match("CF", "Unrealized (gains) loss from exchange rate"), "cf_fx_unreal")
 
 
 @unittest.skipUnless(HTECH_LAKE.exists(), "HTECH lake not present")

@@ -1,0 +1,1523 @@
+git -C D:\.AI\my_project\my_th_factory status
+
+
+ประโยคเปิด session ใหม่ที่แนะนำ (คัดลอกไปใช้ได้):
+
+อ่าน doc\BLUEPRINT.md และ reports\TMW\nlm_brief.md แล้วทำต่อจาก phase 5 ของ TMW: (งานที่ต้องการ เช่น ทำ thesis_kpi.py ตาม L22, แปลง S2 ให้เป็นของโรงงาน, หรือเริ่ม phase 4 เมื่อมีหลักวิเคราะห์ 3 ข้อแล้ว)
+
+งานที่รอเจ้าของอยู่ ไม่ว่าจะเปิด session ใหม่หรือไม่:
+
+อนุมัติร่าง thesis และทบทวน K5 ที่เข้าเกณฑ์แล้ว
+เลือกสมมติฐานของ Q3/2569 จากรายงานตัวชี้นำ
+ให้หลักวิเคราะห์ 3 ข้อและเกณฑ์ phase สำหรับโรงงาน
+อนุมัติบทเรียน L14–L2
+
+
+
+The 12 TMW AGM minutes (2558–2569) are now in the lake under transcripts, each with a .txt twin; 
+scanned pages were read by OCR. MANIFEST.md has been rebuilt and the audit log has the entry. 
+They are not in the NotebookLM notebook yet, which holds 45 of 50 sources.
+this 12 TMW AGM, can you merge into 1 file and upload into nlm
+
+
+
+ขั้นถัดไปคือ phase 4 (รายงานเชิงลึกประจำปีของ TMW) แต่เริ่มเขียนโค้ดไม่ได้จนกว่าท่านจะตัดสินเรื่องที่ค้างอยู่ ผมเรียงลำดับไว้ดังนี้
+
+1. ท่านต้องตัดสินก่อน (เป็นตัวที่ทำให้งานติด)
+
+หลักวิเคราะห์ 3 ข้อสำหรับโรงงาน: ใช้แทนหลักของโรงพยาบาล (margin ladder / mix ก่อน volume / SSO เป็นช่องทางหาลูกค้า) และจะกำหนดคะแนนคุณภาพกับลำดับคำถามในรายงาน
+>> โรงงานไม่มี SSO ผมตอบแบบนี่ วิเคราะห์โครงสร้างรายได้ 
+Priority one คือ สินค้าที่ เป็น high margin ที่ contibute กำไรเยอะสุด
+eg, ผลิตภัณฑ์แมกนีเซียม / magnesium
+บางครั่งอาจมีสินค้าที่ high margin แต่ว่า sale volume น้อยก็ไม่เข้าค่ายเพราะว่าไม่ได้ contibute กำไรเยอะ
+ดังนั้นคุณตัองวิเคราะห์ว่าแน้วโน้ว ผลิตภัณฑ์แมกนีเซียม ที่ผ่านมาเป็นอย่างไรแล้วอนาคตจะเป็นอย่างไร
+ถ้ามีเนื้อหาหรือ content คุณต้องไม่ปล่อยผ่าน
+
+Priority second 
+เป็นเรื่องของ cost efficiency 
+ต้นทุนที่เป็น Raw matterial เพราะว่า ความผันผวนของ RAW material ส่งผลกระทบต่อ GPM
+
+Priority third
+ต้นทุน SG&A แน้วโน้ว
+
+Priority four
+capacity and utilization 
+
+Priority five
+คู่แข่ง
+คู่ค้า FUJIFILM/NIKON/CANON/SONY
+สินค้าทดแทน eg, DJI
+
+ 
+
+
+เกณฑ์ phase ของ K. Pop สำหรับโรงงาน: เช่น ระดับ Capex/ค่าเสื่อม หรืออัตราการใช้กำลังการผลิตที่ถือว่าเป็นระยะลงทุน / เก็บเกี่ยว / อิ่มตัว ตอนนี้ digest แสดงแค่ตัวเลขดิบ
+>> you can remove หรือลืม K. Pop สำหรับโรงงาน เพราะว่า playbook นี่
+ให้ใช่ comment จากคุณ ohm150 แทนได้เลย
+this file 
+2026-11-26_GURU_ohm150-thaivi-ohm150
+
+
+peers และ sector ของ TMW: ใส่ใน TMW_assumptions.json ได้เลย เช่น "sectors": ["Digital-camera"] และ "peers": [...] หุ้นที่เป็น peer ต้องมี financials.json ของตัวเองก่อน จึงจะเปรียบเทียบได้จริง
+>>หุ้นนีไม่มี peers สิ่งที่ผมย้ำเสมอคือ เราต้องการ leading indicator 
+eg, ผลิตภัณฑ์แมกนีเซียม / magnesium คือ กล้อง
+ผมเองยังไม่รู้ว่าจะให้คุณทำงานอย่างไร 
+แต่ผมบอกได้ว่าคุณต้องดู จาก 
+D:\data_lake\etc\sectors\Digital-camera\cipa
+แล้วคุณควรจะรวม เนื้อหาเข้ามาใน report as it is priority one.
+
+ในส่วนของ พลาสติก
+คุณอาจจะไปดูจาก sector นีแต่ auto ICB of Japan มัน decline เรื่อยๆ เพราะว่า EV จีน ไม่ต้องทำเยอะเพราะว่าทุกคนรู้กันหมด ไปเน้นกล้อง
+D:\data_lake\etc\sectors\Auto-part
+
+ฐานแนวโน้ม 3 ปี: ตอนนี้ใช้ FY2565 โดยไม่ข้ามปีใด ถ้าต้องการฐานอื่นให้บอกได้
+>>FY2565 is ok for base.
+
+
+
+
+ทั้ง 4 ข้อนี้ท่านพิมพ์ตอบในแชทได้เลย แล้วผมจะใส่ลงไฟล์และสคริปต์ให้
+
+2. งานที่ทำได้ทันทีโดยไม่ต้องรอการตัดสิน
+
+รัน S3 ถาม NotebookLM ก่อน
+
+
+S3 NotebookLM: ชุดคำถาม reports\TMW\questions_v1.json (15 ข้อ) ทำไว้แล้วแต่ยังไม่ได้ถาม ขั้นต่อไปคือ nlm_ask.py TMW questions_v1.json 
+คำตอบจะเป็นวัตถุดิบของ phase 4 โดยเฉพาะเรื่องกำลังการผลิต / U-rate ที่ digest ยังขาด
+
+
+3. ดูแลระบบ
+
+main มี commit ที่ยังไม่ได้ push จะ push เมื่อท่านสั่ง
+ไฟล์ doc/my_th_factory.txt ยังไม่อยู่ใน git ท่านควรเปิดดูว่าจะเก็บหรือไม่
+
+ผมแนะนำให้เริ่มที่ข้อ 1 ก่อน เพราะเป็นสิ่งเดียวที่ทำให้ phase 4 เริ่มไม่ได้ ระหว่างที่ท่านคิด ผมรัน S3 (ข้อ 2) ให้ได้
+
+
+
+เทสต์: เพิ่ม 8 ข้อสำหรับการตัดสินใจของท่าน ระหว่างเขียนเทสต์เจอ path "C:\ai" ใน string ธรรมดาที่กลายเป็นอักขระ BEL (บทเรียน L11 ซ้ำ) แก้แล้ว
+TMW_assumptions.json: แก้ใน work โดยตรงตามที่ท่านสั่ง ไฟล์นี้ไม่อยู่ใน git และยังเป็นฉบับร่าง ยังไม่ได้คัดลอกไปที่ reports\TMW\
+digest ล่าสุด: C:\Users\jattu\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\side-session-notes\local_5c0d7e01-998c-499b-a124-f172e84380e7\TMW_s2_digest_factory.txt
+
+
+
+
+
+Tearsheet ใช้รูปแบบไหน? (เครื่องนี้ยังไม่มี matplotlib และฟอนต์ Sarabun/Prompt — มีแค่ Leelawadee/Tahoma; รายงานไตรมาสเดิมเป็น HTML อยู่แล้ว)
+
+
+1. สินค้าที่ทำกำไรให้บริษัทมากที่สุด (ส่วนแบ่งกำไรขั้นต้น)
+เฉดสี่ทั้ง line "ส่วนแบ่งกำไรขั้นต้น"
+กำไรขั้นต้น YoY
+
+🔴 Q1/2569 (เม.ย.–มิ.ย.69) CIPA -9.7% ส่วนงาน -5.7%; Q2/2569 (ก.ค.–ก.ย.69) CIPA -22.2% ส่วนงาน -17.3% — ลงพร้อมกันสองไตรมาสติด (ภายนอก — Tier 3 (คนนอก):
+อันนี่ capture รูปจาก file D:\data_lake\etc\sectors\Digital-camera\cipa\2026-09-30_CIPA_dsc-chart.pdf
+
+first page มาใส่ใน report 
+ทุกครั้งที่ run report ควรไปตรวจดีว่ามี file update ไหมถ้าไม่มีก้ให้เรียก mydata_bot or script to fetch it..
+2026-09-30 is latest file . you may notic from file name.
+
+
+
+
+
+
+ทำกราฟเพิ่ม  
+
+1. สินค้าที่ทำกำไรให้บริษัทมากที่สุด (ส่วนแบ่งกำไรขั้นต้น)
+
+ผลิตภัณฑ์แมกนีเซียม คิดเป็นกี่ % ของกำไรทั้งหมด
+ผลิตภัณฑ์พลาสติก คิดเป็นกี่ % ของกำไรทั้งหมด
+แม่พิมพ์ คิดเป็นกี่ % ของกำไรทั้งหมด
+
+2. EBIT graph / EBIT Margin
+เนื่องจากมี BOI and Interest อยู่เราอยากรู้ว่าบริษัทมีการโตเติบหลังหักต้นทุนดำเนินการ หรือมีแน้วโน้วทางไหน
+แทนที่จะดูกำไรที่ผันผวนจากการได้ค่าลดหย่อนพิเศษในบางช่วงเวลาหรือมีการงานพิเศษ
+
+
+
+สรุปว่า ให้สร้าง 
+
+"อัตรากำไรและประสิทธิภาพ"
+เก็บไว้แต่ 2 อันนี
+"%GPM / %SG&A / %NPM" and "OPERATING PROFIT / %OPM"
+
+ตัวของ "OPERATING PROFIT / %OPM" ขยายพื้นที่ให้เท่ากับ "%GPM / %SG&A / %NPM"
+
+
+
+"ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้, ในประเทศ-ส่งออก"
+
+"GP% BY SEGMENT"
+แก้เป็น
+"GP% BY SEGMENT"/ส่วนแบ่งกำไรขั้นต้นตามสินค้า
+คิดจาก กำไรขั้นต้นของแต่ละส่วนงาน ÷ กำไรขั้นต้นรวมทุกส่วนงาน (หมายเหตุส่วนงาน, Tier 1)
+เป็นสัดส่วนของ กำไรขั้นต้น ไม่ใช่กำไรสุทธิ เพราะงบไม่ได้ปันค่าใช้จ่ายขายและบริหารหรือภาษีลงแต่ละส่วนงาน
+
+"FINANCE COST (แท่ง) / EFFECTIVE TAX RATE (เส้น)"
+ย้ายเอาไว้ มุมล่างสุดซ้ายมือ
+
+"ช่องที่ไม่มีข้อมูล (N/A) — รอเจ้าของตัดสิน" เอาออก
+
+-New add new.
+ส่วนแบ่งกำไรขั้นต้นตามสินค้า (Product Mix)
+graph1#/graph2#
+graph1/รายไตรมาส 16 ไตรมาส
+%GPM ผลิตภัณฑ์แมกนีเซียม คิดเป็นกี่ % ของกำไรทั้งหมด
+%GPM ผลิตภัณฑ์พลาสติก คิดเป็นกี่ % ของกำไรทั้งหมด
+%GPM แม่พิมพ์ คิดเป็นกี่ % ของกำไรทั้งหมด
+รายไตรมาส 16 ไตรมาส
+graph2#
+รายปี 3 ปีบัญชีล่าสุด
+ 
+ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้, ในประเทศ-ส่งออก
+
+
+ส่วนที่ไม่ได้สั่งไว้ ผมตัดสินใจเองดังนี้ แถว "กำไรมาจากสินค้าไหน" ยังเหลือกราฟส่วนแบ่งกำไรขั้นต้นรายปี + YTD (1 ช่อง) ส่วนกราฟ EBIT / EBIT margin ขยายเป็น 3 ช่องเพื่อเติมช่องที่ว่างจากการย้ายกราฟรายไตรมาสไปแถวตัวขับเคลื่อนธุรกิจ
+
+
+ยังเหลือกราฟส่วนแบ่งกำไรขั้นต้นรายปี + YTD (1 ช่อง) 
+> ไม่ต้องทำเยอะเพราะว่าทุกคนรู้กันหมด
+
+GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า: เปลี่ยนเป็นแท่งซ้อน 100% รายไตรมาส ใต้กราฟมีคำอธิบายวิธีคิดและเหตุผลที่ไม่ใช่กำไรสุทธิตามข้อความที่ให้มา กราฟ GP% ของแต่ละส่วนงานแบบเดิม
+>> GP ของผลิตภัณฑ์แมกนีเซียม หารด้วย GP ทั้งหมด จะได้เป็น % เอาค่านี่ไป show
+ทำแบบเดียวกับ ผลิตภัณฑ์พลาสติก ,แม่พิมพ์
+
+-remove this  "EBIT — การเติบโตก่อนดอกเบี้ยและภาษี (ตัดผล BOI)" as it same as OPERATING PROFIT / %OPM.
+
+-move "ต้นทุนการเงิน ภาษี ปันผล และฤดูกาล" to lowest and right coner 
+
+-REVENUE BY SEGMENT (ล้านบาท)
+เพิ่ม % ผลิตภัณฑ์แมกนีเซียม คิดเป็นกี่ % เทียบกับรายได้ทั้งหมด กลางแท่งกราฟ
+เพิ่ม % ผลิตภัณฑ์พลาสติก คิดเป็นกี่ % เทียบกับรายได้ทั้งหมด กลางแท่งกราฟ
+แม่พิมพ์ ไม่ต้อง
+
+
+อนุมัติแผน phase 4 ใน session นั้น งานนี้กำหนดว่ารายงานประจำปีของ TMW จะเดินต่อได้เมื่อไร
+เมื่อ phase 4 เสร็จ คุณสั่ง merge branch นั้นเข้า main แล้วรัน S6 (writer 3 lane) → S7 (check/render) → S8 (gates) → S9 (thesis) ให้ TMW
+ระหว่างรอ ทำได้ 2 อย่าง:
+Nowcast Q3/2569 จาก CIPA (leading_cipa.py TMW) แล้วคุณเลือกสมมติฐานไปใส่ใน thesis.md ส่วนที่ 4 ก่อนผลออก
+ทำรายงาน Q2/2569 v3 เพื่อเพิ่มผล NotebookLM Q16–22, DIGEST ของ ohm150 และเรื่องกำไรใน AGM ไม่ตรงงบ
+
+
+=========================
+
+
+my comment on report คุณสามารถ improve ได้ไหม ให้เข้ากับ TMW
+
+file:///D:/.AI/my_project/my_th_factory/reports/TMW/TMW_Quarterly_Report_Q2-2569-v2.html
+
+3. งบกำไรขาดทุน
+Add
+"สรุปผลประกอบการล่าสุด — Q2/2569 (ก.ค.–ก.ย.69)"
+from this file.
+
+file:///D:/.AI/my_project/my_th_factory/work/TMW/report/TMW_tearsheet_Q2-2569-v6.html
+
+
+
+
+4. ส่วนงานและบันไดกำไร
+
+remove
+A · รายได้จากการขายแยกส่วนงาน (ล้านบาท) — product mix
+B · กำไรขั้นต้นแยกส่วนงาน (ล้านบาท) — GP mix
+C · อัตรากำไรขั้นต้น (GPM) แยกส่วนงาน — เส้นประ = ทั้งบริษัท
+
+Add
+"ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้" + "REVENUE BY SEGMENT (ล้านบาท)" and  "GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า"
+from this file.
+
+file:///D:/.AI/my_project/my_th_factory/work/TMW/report/TMW_tearsheet_Q2-2569-v6.html
+
+
+
+5. เงินสด สินค้าคงเหลือ และเงินทุนหมุนเวียน
+Add
+"ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้" +
+
+"INVENTORY (แท่ง) vs ลูกหนี้การค้า / DIO"
+
+
+7. "ตัวชี้นำ (CIPA, Tier 3) และ watchlist"
+
+สำหรับ leading indicator และแน้วโน้ว 
+อันนี่ capture รูปจาก file D:\data_lake\etc\sectors\Digital-camera\cipa\2026-09-30_CIPA_dsc-chart.pdf
+
+first page มาใส่ใน report 
+ทุกครั้งที่ run report ควรไปตรวจดีว่ามี file update ไหมถ้าไม่มีก้ให้เรียก mydata_bot or script to fetch it..
+2026-09-30 is latest file . you may notic from file name.
+
+
+- leading indicator ต้องไปตามที่ URL 1 and 2.
+
+Growth Drivers vs. Catalysts
+- ผลิตภัณฑ์แมกนีเซียม โตจากอะไร
+- leading indicator ต้องไปตามที่ URL 1 and 2.
+
+สำหรับ leading indicator และแน้วโน้ว ผมอยากให้เป้นหัวข้อหลักที่ 2 แทรกก่อน  (2<old>. ต้นทุนวัตถุดิบ)
+อาจใช่ Growth Drivers vs. Catalysts ตัวเร่ง
+
+Growth Drivers vs. Catalysts
+- ผลิตภัณฑ์แมกนีเซียม โตจากอะไร
+- leading indicator ต้องไปตามที่ URL 1 and 2.
+
+
+
+
+
+-1. สินค้าที่ทำกำไรให้บริษัทมากที่สุด (ส่วนแบ่งกำไรขั้นต้น)
+> เอากราฟนี่มาแทรกใส่ให้ด้วย 
+"GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า"
+
+สำหรับ leading indicator และแน้วโน้ว ผมอยากให้เป้นหัวข้อหลักที่ 2 แทรกก่อน  (2<old>. ต้นทุนวัตถุดิบ)
+อาจใช่ Growth Drivers vs. Catalysts ตัวเร่ง
+
+Growth Drivers vs. Catalysts
+- ผลิตภัณฑ์แมกนีเซียม โตจากอะไร
+- leading indicator ต้องไปตามที่ URL 1 and 2.
+
+
+-2.อนาคต: leading indicator ของตลาดปลายทาง (Tier 3 — เบาะแส ไม่ใช่ตัวเลขในตาราง)
+🔴 Q1/2569 (เม.ย.–มิ.ย.69) CIPA -9.7% ส่วนงาน -5.7%; Q2/2569 (ก.ค.–ก.ย.69) CIPA -22.2% ส่วนงาน -17.3% — ลงพร้อมกันสองไตรมาสติด (ภายนอก — Tier 3 (คนนอก):
+อันนี่ capture รูปจาก file D:\data_lake\etc\sectors\Digital-camera\cipa\2026-09-30_CIPA_dsc-chart.pdf
+
+first page มาใส่ใน report 
+ทุกครั้งที่ run report ควรไปตรวจดีว่ามี file update ไหมถ้าไม่มีก้ให้เรียก mydata_bot or script to fetch it..
+2026-09-30 is latest file . you may notic from file name.
+
+
+
+
+
+-3. แนวโน้ม SG&A
+> เอากราฟนี่มาแทรกใส่ให้ด้วย 
+SG&A,SG&A by quarter ,SG&A / %SG&A
+
+
+-7. งบการเงินหลายปี เงินสด การลงทุน และปันผล
+please link to this 2 file.or last version.
+
+
+file:///D:/.AI/my_project/my_th_factory/work/TMW/report/TMW_tearsheet_Q2-2569-v4.html
+
+D:\.AI\my_project\my_th_factory\work\TMW\report
+TMW_finance_model_v2.xlsx
+
+
+why TMW_finance_model_v2.xlsx not in this folder 
+D:\.AI\my_project\my_th_factory\reports\TMW
+
+=========================
+
+ตัวขับเคลื่อนธุรกิจ: ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้, ในประเทศ-ส่งออก
+เอาไว้แค่สามอันนี
+
+"REVENUE BY SEGMENT (ล้านบาท)" ขยายพื้นทีให้เท่ากับ "%GPM / %SG&A / %NPM"
+"GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า" 
+"INVENTORY (แท่ง) vs ลูกหนี้การค้า / DIO"
+DOMESTIC vs EXPORT (รายปี, หมายเหตุ BOI) ไม่เอา
+
+
+
+
+
+
+===================================================
+เพิ่มหัวข้อ 9# in report
+Title :appendix.
+เนื่องจาก file report ที่สร้างมีเยอะจำไม่ได้
+
+Title:Full path with file name < url link click can open>
+
+
+
+2. mydata_bot
+CIPA ใช้งานได้แล้ว: หลังปิด Excel รัน cipa.py --fetch --apply ได้ปกติ เว็บยังมีข้อมูลถึง ก.ย. 2569 จึงไม่มีอะไรใหม่ให้ดึง
+ควรเพิ่มต่อ: ใส่ CIPA ในหน้า update ของ dashboard ของ bot (ตอนนี้ไม่มี) ให้ lake ได้เดือนใหม่แม้ช่วงที่ไม่ได้รันรายงาน CIPA ออกข้อมูลเดือนละครั้ง ราวปลายเดือนถัดไป
+TMW ไม่มี Oppday / transcript ใน lake: ถ้าบริษัทไม่จัด Oppday เลย ธง Missing Oppday ก็ถูกต้องและไม่ต้องแก้ bot ถ้าจัด ต้องให้ bot ดึงมา ข้อนี้คุณรู้ดีกว่าผมครับ
+หุ้นตัวถัดไป: TOG และ TRT ยังมี transcript ค้างอยู่ใน seed, HTECH ยังมีงบรายไตรมาสใน seed, และ TRT ยังไม่มีโฟลเดอร์ใน lake ต้องเข้า lake ก่อนเริ่มหุ้นตัวถัดไป ยังไม่เร่งตอนนี้
+3. งานค้างของ deep-dive (Mode 1)
+S8 gates (critic + omission) ยังไม่ได้รันกับ TMW v1: เป็นตัวพิสูจน์ว่าด่านตรวจของโรงงานใน gates.md ใช้ได้จริง
+S9 thesis: thesis.md ของ TMW ยังมีบรรทัด "Phase (K. Pop)" ค้างอยู่ ต้องย้ายไปใช้ template ของโรงงาน (ลำดับความสำคัญ 1–5 + มุมมองของ guru) แล้วคุณอนุมัติ
+Narrative v1 ผมเขียนเอง ไม่ได้ผ่าน writer 3 lane ตาม SKILL: ถ้าจะพิสูจน์ว่า skill ทำงานครบวงจร ควรรัน S6 waves จริงสักรอบแล้วเทียบกับ v1
+ที่รอคุณตัดสิน:
+คำอธิบาย flag 4 ข้อยังเป็น "partial" (วัตถุดิบคงคลัง, ลูกหนี้, ค่าเสื่อม, สัดส่วนวัตถุดิบต่อรายได้)
+valuation.approved ยังเป็น false ตามกฎ L20 จึงยังไม่มีมูลค่าเหมาะสม
+Retro (phase 6): บทเรียน L14–L26 ยังเป็นสถานะ new ส่วนด่าน CTRL ใน render_quarterly ที่ไม่เคยจับอะไรได้ (L26) แก้ได้บรรทัดเดียว
+
+ลำดับที่แนะนำ: รวม tearsheet และแก้เอกสาร skill ให้ตรงกับการทำงานจริง → รัน S6 waves + S8 gates กับ TMW เพื่อทดสอบ skill ทั้งวง → S9 thesis → เพิ่ม CIPA ใน dashboard ของ bot
+
+
+
+===================UTP===================================
+
+
+python -X utf8 scripts\fetch_broker.py --step backfill consensus pack export --ticker UTP
+python -X utf8 scripts\nlm_update.py UTP --apply
+
+ข้อแนะนำเพื่อประหยัด token
+แยกเป็น 2–3 session: session แรกทำขั้น 0–2 แล้วหยุดให้คุณตัดสิน ค่อยเปิด session ใหม่ทำขั้น 4 (S6–S8) จะไม่ต้องลาก context ยาว
+ทำ retro + pipeline.py ก่อน ตามที่แนะนำไว้รอบที่แล้ว ขั้น 1 ของ prompt จะเหลือคำสั่งเดียว
+SKILL.md ยังติดป้าย "WORK IN PROGRESS" ถ้าไม่ปลดป้ายก่อน AI อาจหยุดถามว่าให้รันจริงไหม ควรปลดในตอน retro
+
+
+
+หุ้นใหม่ UTP — Mode 1 (annual deep-dive) ด้วย skill js_th_factory
+อ่าน AGENTS.md + memory.md ก่อน ตอบเป็นไทย
+
+0. ตรวจก่อน แล้วรายงานสั้น ๆ ก่อนทำต่อ:
+   - fiscal_year_end.csv มี UTP ไหม (ไม่มี = ธันวาคม) → ยืนยันกับผม
+   - lake D:\data_lake\TH\UTP\ มีเอกสารงวดไหนบ้าง ขาดอะไร (ตาราง)
+   - UTP อยู่ประเภทไหนใน factory_taxonomy (F1–F6) และมีตัวชี้นำแบบ CIPA ไหม → เสนอ ผมเลือก
+1. รัน S0–S2 + S5 ตาม SKILL.md (สคริปต์ล้วน) หยุดเมื่อ preflight ไม่ผ่าน
+   แสดงเฉพาะสรุป ไม่ต้องแสดง output ยาว
+
+
+## Here we are
+how can I add this one as guru ?
+give name thaivi_guru
+D:\.AI\my_project\my_th_factory\reports\UTP\บทวิเคราะห์เจาะลึก UTP.md
+
+
+2. S3: เลือกคำถามจาก  จากอันนีได้เลย
+
+นี่คือ รายการคำถามเจาะลึกสำหรับถามผู้บริหาร UTP (AGM / Company Visit / IR) แยกเป็นหมวดหมู่ เรียงทีละคำถามโดยไม่มีคำตอบ เพื่อให้สามารถนำไปใช้ซักถามได้ทันทีครับ:
+
+หมวดที่ 1: สมการส่วนต่างราคา (Paper Spread) และการบริหารต้นทุนวัตถุดิบ (OCC & พลังงาน)
+ปัจจุบันบริษัทมีสัดส่วนการใช้เศษกระดาษนำเข้า (AOCC/EOCC/JPOCC) ต่อเศษกระดาษในประเทศ (Local OCC) อยู่ที่เท่าใด และมีจุดคุ้มทุนหรือเกณฑ์ราคาใดที่บริษัทจะปรับสูตรการผลิตเพื่อสลับสัดส่วนการใช้ระหว่างเศษกระดาษสองกลุ่มนี้?
+ปัจจุบันบริษัทถือสต็อกเศษกระดาษนำเข้าและเศษกระดาษในประเทศไว้รองรับการผลิตกี่เดือน และมีระยะเวลาส่งมอบ (Lead Time) ตั้งแต่วันสั่งซื้อเศษกระดาษนำเข้าจนถึงวันเข้าสู่สายการผลิตจริงนานเท่าใด?
+ในจังหวะที่ราคาเศษกระดาษในตลาดโลกปรับตัวลดลง ผู้บริหารใช้เกณฑ์หรือสัญญาณใดในการตัดสินใจสั่งซื้อล็อตใหญ่เพื่อตุนเข้าสต็อกล่วงหน้า?
+ปัจจุบันบริษัททำสัญญาซื้อถ่านหินล่วงหน้า (Forward Contract) ไว้กี่เดือน ที่ระดับราคาอ้างอิงเฉลี่ยเท่าใด และต้นทุนพลังงานทั้งหมด (ถ่านหิน ไอน้ำ และไฟฟ้า) คิดเป็นกี่เปอร์เซ็นต์ของต้นทุนการผลิตต่อตันในไตรมาสล่าสุด?
+หากต้นทุนวัตถุดิบหลัก (เศษกระดาษหรือถ่านหิน) ปรับตัวสูงขึ้น 10% บริษัทสามารถปรับขึ้นราคาขายกระดาษคราฟท์เพื่อส่งผ่านต้นทุน (Pass-through cost) ให้ลูกค้าโรงกล่องได้กี่เปอร์เซ็นต์ และใช้เวลานานเท่าใดในการปรับราคา?
+หมวดที่ 2: การแข่งขัน การทุ่มตลาดจากต่างประเทศ และอำนาจการตั้งราคา
+ปัจจุบันราคาขายกระดาษทำผิวกล่อง (Kraft Linerboard) และกระดาษทำลอนลูกฟูก (Corrugating Medium) ของ UTP มีส่วนต่างราคา (Price Gap) เทียบกับกระดาษนำเข้าจากเวียดนาม จีน และอินโดนีเซีย (รวมค่าขนส่งถึงไทย) อยู่กี่เปอร์เซ็นต์?
+การที่ผู้ผลิตกระดาษรายใหญ่ระดับภูมิภาค (เช่น Nine Dragons, APP, หรือ SCGP) ขยายกำลังการผลิตในอาเซียนและเข้าซื้อกิจการโรงกล่องอิสระในไทยมากขึ้น ส่งผลกระทบต่อส่วนแบ่งการตลาดและฐานลูกค้าเดิมของ UTP อย่างไร?
+ปัจจุบันยอดขายจากลูกค้ารายใหญ่ 5 อันดับแรกคิดเป็นสัดส่วนกี่เปอร์เซ็นต์ของรายได้รวม และสัดส่วนการขายให้กลุ่มลูกค้าที่มีความเชื่อมโยงกับผู้ถือหุ้นใหญ่เทียบกับโรงกล่องอิสระทั่วไปอยู่ที่เท่าใด?
+ในภาวะที่ค่าเงินบาทแข็งค่าขึ้นอย่างรวดเร็ว นอกจากบริษัทจะได้ประโยชน์จากต้นทุนนำเข้าเศษกระดาษและถ่านหินที่ถูกลงแล้ว บริษัทเผชิญแรงกดดันจากกระดาษสำเร็จรูปนำเข้าที่ราคาถูกลงตามค่าเงินบาทมากน้อยเพียงใด?
+หมวดที่ 3: เพดานกำลังการผลิต รายงาน EIA และแผนการเติบโตในอนาคต
+ปัจจุบันอัตราการใช้กำลังการผลิต (Utilization Rate) ของเครื่องจักร PM1 และ PM2 อยู่ที่เครื่องละกี่เปอร์เซ็นต์ และเพดานการผลิตสูงสุดที่ทำได้จริงโดยไม่ต้องลงเครื่องจักรใหม่คือปีละกี่ตัน?
+บริษัทมีแผนปรับปรุงคอขวดเครื่องจักรเดิม (Debottlenecking) เพื่อเพิ่มปริมาณการผลิต หรือมีแผนปรับ Product Mix ไปผลิตกระดาษเกรดพิเศษ (เช่น กระดาษแกรมต่ำแต่รับแรงกดสูง หรือกระดาษกันชื้นสำหรับห้องเย็น) เพื่อเพิ่มอัตรากำไรขั้นต้นต่อตันหรือไม่?
+สถานะล่าสุดของการขออนุมัติรายงานการประเมินผลกระทบสิ่งแวดล้อม (EIA / EHIA) สำหรับการขยายกำลังการผลิตในพื้นที่ จ.ปราจีนบุรี อยู่ในขั้นตอนใด และประเด็นที่ติดขัดหลักคือเรื่องโควตาน้ำดิบ การระบายน้ำทิ้ง หรือประเภทเชื้อเพลิงของโรงไฟฟ้า?
+ผู้บริหารกำหนดกรอบเวลาหรือเส้นตาย (Deadline) ของโครงการขยายโรงงานไว้เมื่อใด หากไม่สามารถขอ EIA เพื่อตั้งเครื่องจักรใหม่ (PM3) ในพื้นที่เดิมได้ บริษัทมีแผนสำรองในการเข้าซื้อกิจการ (M&A) โรงงานกระดาษอื่นในประเทศหรือต่างประเทศหรือไม่?
+หมวดที่ 4: การจัดสรรเงินทุน (Capital Allocation) และการบริหารเงินสดส่วนเกิน
+ปัจจุบันบริษัทมีเงินสดและเงินลงทุนระยะสั้นสะสมอยู่ในระดับสูงมากและปลอดหนี้เงินกู้ ผู้บริหารกำหนด "ระดับเงินสดสำรองขั้นต่ำที่จำเป็นต้องใช้หมุนเวียนและรองรับความเสี่ยงของธุรกิจ" ไว้ที่กี่ล้านบาท?
+หากโครงการลงทุนขยายโรงงานขนาดใหญ่ยังไม่สามารถเกิดขึ้นได้ในระยะ 2–3 ปีข้างหน้า ผู้บริหารมีแนวคิดที่จะนำเงินสดส่วนเกินมาปรับเพิ่มอัตราการจ่ายเงินปันผล (Dividend Payout Ratio) ขึ้นเป็นระดับ 80%–100% หรือจ่ายเงินปันผลพิเศษ (Special Dividend) หรือไม่?
+ในช่วงที่ราคาหุ้นซื้อขายใกล้เคียงหรือต่ำกว่ามูลค่าทางบัญชี (Book Value) และมีเงินสดสุทธิต่อหุ้นสูง คณะกรรมการบริษัทเคยพิจารณาทางเลือกในการทำโครงการซื้อหุ้นคืน (Share Buyback / Treasury Stock) เพื่อเพิ่ม ROE และ EPS ให้แก่ผู้ถือหุ้นหรือไม่?
+หมวดที่ 5: ความเสี่ยงด้านการดำเนินงาน สิ่งแวดล้อม (ESG) และจุดกลับตัวของวัฏจักร
+โรงงานที่ อ.บ้านสร้าง จ.ปราจีนบุรี มีปริมาณน้ำสำรองในบ่อกักเก็บของบริษัทเองเพียงพอสำหรับการเดินเครื่องจักรเต็มกำลังได้นานกี่เดือนหากเกิดภัยแล้งรุนแรงหรือปัญหาน้ำเค็มหนุนแม่น้ำปราจีนบุรี และปัจจุบันมีอัตราการนำน้ำกลับมาใช้ใหม่ (Water Recycling Rate) กี่เปอร์เซ็นต์?
+บริษัทมีแผนหยุดเดินเครื่องจักรเพื่อซ่อมบำรุงใหญ่ (Major Overhaul) ในช่วง 1–2 ปีข้างหน้าหรือไม่ หากมี จะใช้เวลากี่วันและกระทบปริมาณการผลิตในไตรมาสนั้นประมาณกี่ตัน?
+เพื่อรับมือกับมาตรการด้านสิ่งแวดล้อม ภาษีคาร์บอน (Carbon Tax / CBAM) และความต้องการบรรจุภัณฑ์สีเขียวของลูกค้าข้ามชาติ บริษัทมีแผนปรับเปลี่ยนหม้อไอน้ำ (Boiler) จากถ่านหินไปใช้เชื้อเพลิงชีวมวล (Biomass) หรือติดตั้ง Solar Rooftop / Floating Solar เพิ่มเติมอย่างไร และต้องใช้งบลงทุน (CapEx) เท่าใด?
+จากประสบการณ์ของผู้บริหารที่อยู่ในอุตสาหกรรมกระดาษมาหลายทศวรรษ ผู้บริหารมองว่าวัฏจักรส่วนต่างราคากระดาษ (Paper Spread) และปัญหากำลังการผลิตล้นตลาดในเอเชียรอบนี้ผ่านจุดต่ำสุดไปแล้วหรือยัง และตัวชี้วัดใดที่ผู้บริหารใช้ดูเป็นสัญญาณแรกเมื่อตลาดกำลังจะกลับเข้าสู่ขาขึ้นรอบใหม่?
+
+
+
+
+
+3. S4: guru ที่ผมเลือก = <ชื่อ หรือ "ไม่มี">
+4. S6 waves → S7 render + publish → S8 gates (critic + omission เท่านั้น, แก้ 1 รอบ)
+5. หยุดก่อน S9 — thesis + kill criteria ผมเขียน/อนุมัติเอง
+ห้ามใส่ peers / มูลค่าเหมาะสม จนกว่าผมอนุมัติ assumptions
+เจอปัญหาใหม่ → เสนอบทเรียน L28+ ใน memory.md (รอผมอนุมัติ)
+ยังไม่ต้อง commit
+
+
+
+
+TOG,
+broker
+https://www.thaiopticalgroup.com/investors_view.php?content_id=19
+AGM
+https://www.thaiopticalgroup.com/shareholders_view.php?content_id=42
+
+
+STP
+there are 2 analyst meeting of STP , in here G:\My Drive\data_lake\TH\STP\etc\Analyst_meeting how to 
+no AGM STP
+รายงานการประชุมวิสามัญผูถือหุน
+
+TOG,STP,HTECH,UTP
+
+===============UTP===================================
+
+
+UTP — Mode 2 quarterly <Q> ด้วย js_th_factory
+อ่าน AGENTS.md + memory.md ก่อน ตอบเป็นไทย
+quarterly.py data → check → render → publish ตาม SKILL.md
+FS/MD&A ขาด = หยุดถามผม; Oppday ขาด = flag แล้วทำต่อ
+kill criteria Now ใช้ thesis_kpi.py เท่านั้น
+
+
+regading to  report 
+UTP_DeepDive_Report_2568-v2
+UTP_tearsheet_Q4-2568-v2
+since UTP have no SEGMENT product ..
+you may check and if you found there is not available and applicable .
+you may remove it and do a note.
+
+REVENUE BY SEGMENT (ล้านบาท)
+GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า
+
+any quarterly Q3/2569 report for both  UTP_DeepDive_Report and UTP_tearsheet ?
+or how can I tell you to run..
+
+in order to save token ,not S9 need.
+or any phase the comsume token .
+
+https://www.linkedin.com/showcase/euwid-pulp-paper/posts/
+
+ok
+https://www.linkedin.com/company/euwid-pulp-paper/posts/
+ok
+
+but when I point mouse I found this URL in your dashboard 
+https://www.linkedin.com/company/euwid-pulp-and-paper/posts/
+
+
+==================================================================
+teersheet:
+
+ตัวขับเคลื่อนธุรกิจ: สินค้าคงเหลือ/ลูกหนี้ (ส่วนงานเดียว)
+เปลียนเป้น 
+
+ แนวโน้ม Implied Paper Spread (บาท/ตัน) — ตัวชี้วัด Gross Margin ของ UTP & SCGP
+ โครงสร้างราคาขายกระดาษคราฟท์ เทียบกับ ต้นทุนเศษกระดาษ (บาท/ตัน)
+
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+ราคาขาย
+ต้นทุน
+
+
+
+
+==================================================================
+
+-Keep 
+"3. งบกำไรขาดทุน "
+
+-use existing data but add topic 
+
+3A# งบกำไรขาดทุน YoY <Q3/69 vs Q3/68> ,QoQ <Q3/69 vs Q2/69> and 9M<YoY>
+use existing data from "3. งบกำไรขาดทุน ".
+because you are run on quarter.
+Should you should keep in memory .
+
+
+-add 
+3B# งบกำไรขาดทุน 
+
+use data from latest of tearsheet of quarter ( or year in case you run Deepdive)
+
+example :
+file:///D:/.AI/my_project/my_th_factory/reports/UTP/UTP_tearsheet_Q3-2569-v2.html
+
+กำไรขาดทุนรายไตรมาส 16 ไตรมาส (ล้านบาท)
+เทียบไตรมาสเดียวกันข้ามปี (seasonality) — ไตรมาสตามรอบบัญชีบริษัท
+อัตรากำไรและประสิทธิภาพ
+
+
+add link for click to 
+file:///D:/.AI/my_project/my_th_factory/reports/UTP/UTP_tearsheet_Q3-2569-v2.html
+
+
+-only for UTP ,change
+4. ส่วนงานและบันไดกำไร to  4. Margin and monitor
+use Tab 1:
+from 
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+< แนวโน้ม Implied Paper Spread (บาท/ตัน) — ตัวชี้วัด Gross Margin ของ UTP & SCGP> 
+and 
+< โครงสร้างราคาขายกระดาษคราฟท์ เทียบกับ ต้นทุนเศษกระดาษ (บาท/ตัน)>
+
+
+
+-remove 4b.  
+noted: there is no product mix for UTP
+4b. product mix และ GPM mix รายปีบัญชี
+
+-Add
+5. ♻️ เปรียบเทียบต้นทุนเศษกระดาษนำเข้าไทย (304020000 / 4707.10), ราคาในประเทศ และดัชนีตลาดโลก
+use Tab 2:
+from 
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+excluded
+📰 ฟีดสรุปข่าวและบทวิเคราะห์ตลาด OCC ยุโรปและตลาดโลก (EUWID, The Paper.AI, BIR, BusinessAnalytiq)
+
+
+-Add
+6.
+🚢 ติดตามปริมาณการนำเข้ากระดาษคราฟท์และบรรจุภัณฑ์ แยกตามประเทศต้นทาง พร้อมเส้นราคาขายเฉลี่ย (Dumping Detection)
+use Tab 3:
+from 
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+
+-Add
+7.
+🏭 ดัชนีผลผลิตอุตสาหกรรม (MPI), ยอดจำหน่ายในประเทศ และอัตราการใช้กำลังการผลิต (ISIC 1701 & ISIC 1702)
+use Tab 4:
+from 
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+
+-Add
+8 .
+🗂️ 4. ประวัติบันทึกข่าววงใน (Historical LinkedIn Field Notes Log)
+use Tab 5:
+from 
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+
+
+ 4. ประวัติบันทึกข่าววงใน (Historical LinkedIn Field Notes Log)
+ 
+ 
+change name 
+5. เงินสด สินค้าคงเหลือ และเงินทุนหมุนเวียน 
+
+to 
+9. เงินสด สินค้าคงเหลือ และเงินทุนหมุนเวียน 
+
+
+
+
+
+
+
+
+
+
+-add report
+
+
+นายวัชชระ ชินเศรษฐวงศ์
+
+เริ่มจาก นายวัชชระ ชินเศรษฐวงศ์
+รายชื่อบริษัทที่เกียวข้อง 
+ค้นหาใน one report
+บริษัทได้มีการตกลงเข้าทารายการกับบุคคลที่เกี่ยวโยงกัน
+ประวัติกรรมการและผู้บริหาร (ต่อ)
+
+เอาไปชื่อบริษัทที่ได้ ไปค้นหา นิติบุคคลที่ต้องการ (เลขทะเบียน 13 หลัก): ค้นหาจาก google
+
+
+เสร้จแล้วเอาไป check ใน https://www.dbd.go.th/ 
+
+DBD DataWarehouse+ (คลังข้อมูลธุรกิจ)
+
+
+คุณเป็นผู้ช่วยเก็บข้อมูล งานนี้คือคัดลอกตัวเลขจากเว็บราชการ ห้ามวิเคราะห์และห้ามเดา
+แหล่งเดียวที่ใช้: DBD DataWarehouse+ https://datawarehouse.dbd.go.th/
+
+นิติบุคคลที่ต้องการ (เลขทะเบียน 13 หลัก): ค้นหาจาก google
+
+ขั้นตอนต่อนิติบุคคล:
+1. เปิด https://datawarehouse.dbd.go.th/company/profile/<เลขทะเบียน> (หรือค้นด้วยเลขทะเบียนในช่องค้นหา)
+2. จดชื่อนิติบุคคลตามที่เว็บแสดง และวันสิ้นรอบบัญชี
+3. ไปแท็บ "ข้อมูลงบการเงิน" > "งบกำไรขาดทุน"
+4. คัดลอกตัวเลข 5 ปีล่าสุดที่เว็บแสดง หน่วยบาท ตามที่แสดงบนจอ ห้ามปัดเศษและห้ามแปลงหน่วย:
+   รายได้หลัก, รายได้รวม, ต้นทุนขาย/ต้นทุนบริการ, กำไร(ขาดทุน)ขั้นต้น,
+   ค่าใช้จ่ายในการขายและบริหาร, รายจ่ายรวม, ดอกเบี้ยจ่าย,
+   กำไร(ขาดทุน)ก่อนภาษี, ภาษีเงินได้, กำไร(ขาดทุน)สุทธิ
+
+กฎ:
+- บรรทัดหรือปีที่เว็บไม่แสดง ให้ใส่ null ห้ามคำนวณแทน
+- ถ้าเปิดหน้าไม่ได้ ต้องล็อกอิน หรือติด CAPTCHA ให้หยุดที่นิติบุคคลนั้น และเขียนว่า "เปิดไม่ได้: <เหตุผล>" ห้ามหาตัวเลขจากเว็บอื่น
+- ห้ามใช้ตัวเลขจากข่าว บทวิเคราะห์ หรือเว็บรวบรวมข้อมูลอื่น
+- ปีให้ใช้ พ.ศ. ตามที่เว็บแสดง
+
+ส่งผลเป็น JSON อย่างเดียว ตามรูปแบบนี้:
+{
+ "fetched": "<วันที่ดึง YYYY-MM-DD>",
+ "unit": "baht",
+ "companies": [
+  {"juristic_id": "0107554000062", "name": "...", "fiscal_year_end": "31 ธ.ค.",
+   "url": "<ลิงก์หน้าที่อ่านจริง>",
+   "rev_main": {"2564": 0, "2565": 0}, "rev_total": {}, "cogs": {}, "gp": {}, "sga": {},
+   "total_exp": {}, "interest": {}, "pbt": {}, "tax": {}, "np": {},
+   "missing": ["รายการที่ไม่มีบนเว็บ"], "problem": null}
+ ]
+}
+
+
+Siam Kraft
+Hiang Seng
+Panjapol Pulp
+Thai cane
+Asia Kraft
+Nahachai Kraft &
+Elite Kraft
+
+========================================================
+
+
+dashboard in "Add material"
+ผมมี youtube ที่ broker ออกรายการ มีการวิเคราะห์ UTP ปี  May 15, 2021
+type Broker
+URL (web page or YouTube link)
+อยากได้ Fetch Transcript แล้วใส่เป็น broker
+
+Same as  "YouTube summary"
+Fetch Transcript แล้วใส่เป็น broker
+
+-can you do this later as in pending , no need to do it now.
+
+-I have question regarding to 
+
+
+==========================================================================================
+
+
+
+
+D:\.AI\my_project\my_th_factory\.claude\skills\js_th_factory
+skill.md
+
+AP:
+
+`AI_ROOT` must be `C:\ai` (sector, peer, factsheet data). If a script prints STOP, ask the owner; never guess.
+Run from `scripts\`: `set AI_ROOT=C:\ai` (bash: `export AI_ROOT='C:\ai'`), `python -X utf8 ...`, `W=D:\.AI\my_project\my_th_factory\work\<T>`.
+-`AI_ROOT` is change to 'D:.\ai'
+are there any impact ? because I have decide to migrate everything for skill work into 'D:.\ai'
+detail  'D:.\ai\AGENTS.md' for every AI vendor
+
+-what is this ?
+Revenue splits: factory = F1-F6 / C1-C4 in `references/factory_taxonomy.md`; hospital = D1-D7 in `references/hospital_taxonomy.md
+
+- no phases concept
+of K. Pop model: phases **Investment, Cost peak, Harvest, Late harvest, Saturation
+here is new concept .
+1# โครงสร้างรายได้
+2# product mix yes/no?
+3# yes, find the high growth and contibute GP/total GP (not high margin) see example 
+	example:
+	GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า 
+	ผลิตภัณฑ์แมกนีเซียม is key
+	need you to confirm you are understand and complian with this no mater report type.
+	you have to focus and give priority. write into skill.md of D:\.AI\my_project\my_th_factory\.claude\skills\js_th_factory
+	this skill is dedicate to js_th_factory
+	
+4# how can I tell you that when you create the report ?
+you need to get fetch the graph from tearsheet.
+As this graph or graphic info. is the easy way of human  understanding in html form.
+for example:
+when you TMW
+1. สินค้าที่ทำกำไรให้บริษัทมากที่สุด (ส่วนแบ่งกำไรขั้นต้น)
+REVENUE BY SEGMENT (ล้านบาท)
+GP% BY SEGMENT / ส่วนแบ่งกำไรขั้นต้นตามสินค้า
+สิ่งที่คุณต้องอธิบาย 3 ข้อ
+1#Before ว่ามันเกิดอะไรขึ้น quarter อธิบายย้อนหลัง quarterly 12-16 Q ,  เปรียบเทียบ YoY,QoQ and YoY of (6M or 9M) / Deepdive(Yearly) แสดงย้อนหลัง 5 ปี YOY only 
+2#Current quarter, update current quarter 
+3#Future แน้วโน้ว momentum เป็นอย่างไร
+4.แน้วโน้ว/ตัวชี้นำ leading indicator that need to monitor
+
+==========================================================================================
+
+Discuss only no active need,
+
+TMW
+Quarterly_Report ต้องมีอะไรบาง ต่างจาก อย่างไรกับ DeepDive_Report
+In general of deepdive:
+Deepdive เน็นทำความเข้าใจธุระกิจ 
+เข้าใจ  
+สินค้า บริการ คุณภาพรายได้ 
+b2b,b2c,ลูกค้า,price censitve ความสามารถในการ pass cost ให้กับผู้บริโภค
+supplier ,raw matterial
+5force model , 7 power , 
+ความสามารถในการแข่งขัน,moat , competitive advanctate ,brand, อัตราการทำกำไร
+capacity,utilization rate
+การใช่ lense ผ่าน finance analysis สามารถช่วยกรองได้บางส่วน
+ข้อจำกัดคือการวิเคราะห์ผบห แต่พอดูได้จากสิ่งที่พูดในอดีต และสิ่งทีทำได้ที่ผ่านมา
+การแก้ปัญหาที่ผ่านมา
+
+project and skill นี่เน้นวิเคราะห์หุ้น โรงงานผู้ผลิด
+
+ตัวอย่าง UTP:
+สำหรับหุ้น factory อาจมี moat อ่อนตัวอย่าง UTP มีลูกค้าเป้นผู้ถือหุ้นหลักเกิน 50% ทำให้ ยอดขายไม่ผันผวน
+ยังรักษากำไรไม่เคยขาดทุนหนัก มีหนีน้อย run u-rate ได้ break even มาตลอด
+อยู่ในอุตสาหรกรรมมายาวนาน การเปลียนแปลง technology น้อยการ distrupt ทำได้อยากแต่ต้นทุนเป้น com
+และคู่แข่งจากจีนที่มีความสามารถสูงในเรื่อง efficiency and economy of scale
+note: อาจจะไม่สามารถพิสูจน์ได้แต่ว่าดูความสอดคล้อง (verdict) ก็คงยังไม่ได้ 100%
+
+ตัวอย่าง report with Topic
+
+1. สินค้าที่ทำกำไรให้บริษัทมากที่สุด (ส่วนแบ่งกำไรขั้นต้น)
+	แนวโน้มที่ผ่านมา
+2. ต้นทุนวัตถุดิบ
+3. แนวโน้ม SG&A
+4. กำลังการผลิตและอัตราการใช้กำลังการผลิต
+5. คู่แข่ง คู่ค้า และสินค้าทดแทน
+6. มุมมอง guru thaivi broker yt  insight 
+7. งบการเงินหลายปี เงินสด การลงทุน และปันผล
+
+ตัวอย่าง CPALL ให้เอามาปรับใช่ได้
+สารบัญ
+1 · ธุรกิจนี้คืออะไร และเงินไหลอย่างไร (Business Anatomy)
+1.A สัดส่วนรายได้ไม่เท่าสัดส่วนกำไร
+1.B สัดส่วนของกำไรขั้นต้น จำแนกออกมาหากมีข้อมลูเพื่อค้นหาว่า สินค้าหรือบริการไหน contibute มากไปน้อย
+1.C คุณเพิ่มได้หากมี หรือเสนอแนะได้
+
+2 . ตลาด คู่แข่ง และ moat
+2.1 ธุรกิจนี้อยู่ตรงไหนของ moat 
+2.2 นับชั้น moat เทียบรอยนิ้วมือ (7 Powers)
+2.3 สิ่งที่มีรอยชัด: อำนาจต่อรองซัพพลายเออร์
+2.4 รอยที่ไม่เห็น: operating leverage ของร้านเอง
+2.5 คู่แข่งภายนอกและส่วนแบ่งตลาด
+
+3 · ผู้บริหาร ผู้ถือหุ้น และการจัดสรรทุน
+3.1 ผู้ถือหุ้นใหญ่
+ผู้บริหาร ผู้ถือหุ้น เป็นคนเดียวกันไหม
+skill in the game เป็น wealth หลัก หรือไม? 
+หรือบริษัทเป็นแค่เครื่องมือหาเงินให้ wealth หลักอื่น ?
+เคยมีบทสัมภาษไหม ?
+สิ่งที่เคยพูดทำได้หรือไหม ?
+3.2 รายการกับบุคคลที่เกี่ยวโยง
+3.3 การจัดสรรทุน
+กระแสเงินสดที่ใช่ไป จ่ายหนี ปันผล ลงทุนเพิ่ม ความมีประสิทธิภาพ
+
+4 · งบการเงินและคุณภาพกำไร: กำไรมาจากไหน
+งบการเงินและคุณภาพกำไร
+4.1 สะพานกำไร งบปี หรือ YoY 3M or 6M or 9M
+4.2 งบเฉพาะกิจการ ถ้ามี
+4.3 ค่าแรง สัญญาลิขสิทธิ์ และข้อจำกัด
+4.4 เงินสด หนี้ goodwill
+4.5 กับดักนิยาม
+4.6 กำลังแย่ลงหรือฟื้นตัว
+
+
+Question from CLAUDE
+
+Who reads each report, and what are they doing with it?
+Ans:>I read both report but I may need present to investor.
+
+Is the Quarterly_Report for the owner to track "what changed" and monitor kill criteria? (Shorter, exception-focused)
+Ans:> owner to track "what changed"
+to predict งบกำไรขาดทุนระยะ 1-4Q ข้างหน้าเพราะกำไรกระทบราคาหุ้นจะกระทบ
+
+
+Is the DeepDive_Report for the owner to make a verdict on whether to own the stock? (Longer, full picture)
+Ans:> longer term หรือการลงทุนหุ้นที่มีปัญหาชั่วคราม แต่ Mr Market มองด้านลบและลงโทษ
+ด้วยการขายออกมาทำให้หุ้นมีราคาถูกกว่ามลูค่า 
+
+
+Or is the Deepdive for analysis, Quarterly for monitoring, two completely different readers?
+
+
+What sections are shared vs unique to each report
+-Deepdive plan to run yearly with annual report.
+initial first time with complepensive .
+-Quarterly report is update some of key matric.
+-Deepdive เวลาrun ให้เอา key matric เหตุการณ์สำคัย ในแต่ล่ะ Q1/Q2/Q3 version ล่าสุดมา add on top.
+-คุณเพิ่มเนื้อหานีใน Deepdive อีก 1 หัวข้อนี่เป็น
+
+Q2: What changes does the quarterly investor need to predict the next P&L?
+How section 3 is built per stock (the "kill factors" or "levers" that drive that specific business)
+4. แน้วโน้ว/ตัวชี้นำ  leading indicator / KPI Monitor 
+ans> I will provide source of data and report that you can study when you do the report.
+We can discuss in detail later.
+It's invidual stock <ticker> .
+There is no hardcode or general word.
+But after I teach you then you need to write into your memory.md or persitance file so you aware you  need to read before you proceed.
+
+for example:
+
+🏭 ดัชนีผลผลิตอุตสาหกรรม (MPI), ปริมาณผลิต/ขายในประเทศ และอัตราการใช้กำลังการผลิต (OIE ISIC 1701 & ISIC 1702)
+use Tab 4:
+from 
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+
+Q3: Section 3 wording — what's the right term?
+
+You noted profit fluctuates from these key factors. Options:
+
+ans>Profit Drivers
+
+How to structure the quarterly so an investor can make a quick call: "Did anything break? Are we still on track?"
+ans:> แปลว่าอะไร
+
+
+Whether section 4 becomes a forecast or just monitoring of conditions
+How to structure the quarterly so an investor can make a quick call: "Did anything break? Are we still on track?"
+ans:> Yes
+
+
+>>
+comment 
+
+both Quarterly and DeepDive reports
+comment: 
+Need to run and complete finance model first before start  both report.
+Need to run and complete tearsheet before start  both report.
+and save to D:\.AI\my_project\my_th_factory\reports\<ticker>
+example:
+TMW_finance_model_v2.xlsx
+
+Both reports must let the owner ask: "Is this temporary (inventory, seasonality, one-time) or structural (moat cracking,market shifts ,dip or corrupt)? Do I still believe?"
+Establish a reusable 8-section structure for Quarterly reports (applies to TMW, UTP, TOG, HTECH, TRT, STP)
+
+Each stock is unique. Profit Drivers for TMW (product mix + margin ladder) ≠ UTP (paper spread + raw cost). No template fills both; owner teaches per stock.
+comment:> unless you give the idea how to improve this so we can apply for universal skill of factory stock.
+
+the missing is valuation.
+my goal to find cheap stock with hiden gem,eg soft moat owner have integrity and major wealth for him/her and family.
+what ever the company invest should be reasonalable.
+The dividend should be steady and consistancy of course sometime company might encounter with trouble but later can recovery.
+in order to do that the balance sheet of financ need to be strong.
+Avoid to interupt with AI and technology and simple to understand and predict.
+In short term it might hard to predict but in long run it have provend that it stay like a mountain with hiden moat.
+
+
+No price target, no recommendation until owner approves assumptions
+comment> but in valuation you need to do the price base on level of GPM.
+for example: 
+UTP GPM=
+below 18% is Bad
+between 18%-20% is fine
+above 24% is good 
+then you need to price  sensibility effect
+
+owner  นี่คือเจ้าของหรือผู้ถือหลัก และผู้บริหารน่ะ
+ผมไม่ได้ใน plan
+ผมไม่แน่ใจว่าคุณเข้าใจ หรือนำไปใสใน content มากน้อยแค่ไหน แต่ผมอยากให้คุณวิเคราะห์เจ้าของดีๆๆ the most importance key 
+
+
+============================================
+
+What external data sources does each stock need?
+TMW: CIPA (done), anything else?
+UTP: Thai customs, paper price index, MPI — are these currently fetched?
+
+Can thesis_kpi.py output JSON instead of just checking locally?
+Is finance model already being output as <T>_finance_sheet_v*.xlsx?
+Is there a plan to fetch industry-level leading indicators (MPI, import penetration, commodity prices)?
+
+I will ask for TOG, HTECH, TRT, STP:
+
+
+What external data sources does each stock need?
+TMW: CIPA (done), anything else?
+UTP: Thai customs, paper price index, MPI — are these currently fetched?
+TOG, HTECH, TRT, STP: ???
+Can thesis_kpi.py output JSON instead of just checking locally?
+Is finance model already being output as <T>_finance_sheet_v*.xlsx?
+Is there a plan to fetch industry-level leading indicators (MPI, import penetration, commodity prices)?
+
+
+Should I check if these are:
+
+Thai customs data — You mean Thai import statistics for raw materials (wood pulp, recycled paper, chemicals) so you can track cost pressure on UTP?
+>yes
+Paper price index — Market prices for finished paper products (what UTP sells)?
+>it is commodity UTP ไม่ได้กำหนด price
+MPI — Manufacturing Production Index (Thailand's overall factory output, as a proxy for demand)?
+>yes
+you can see the output from 
+http://127.0.0.1:7777/
+
+Already being fetched somewhere in your projects (another repo, a manual source)?
+Available via API or public data (Thai Customs Bureau, World Bank, National Statistical Office)?
+Expected to be in a specific folder location once fetched?
+
+UTP have script to fetch in here.
+cd D:\.AI\my_project\dashboard
+powershell -ExecutionPolicy Bypass -File .\automation\register_windows_task.ps1
+I use to monitor as dashboard.
+I believe this is useful for UTP.
+the script of fetch create by claude but agy copy and make report on dashboard.
+
+
+And for architecture: Should mydata_bot maintain a per-stock config that lists its thesis-specific external sources (like TMW: [CIPA], UTP: [thai_customs, paper_prices, mpi]), and then run the appropriate fetchers?
+>> it seem there no other alternative unless you have better idea.
+
+thesis_kpi.py: NO — mydata_bot doesn't do analysis
+Downstream responsibility (my_th_factory skill, stock-deepdive-loop, etc.)
+mydata_bot: prep data only (filings + external indices)
+Skill: reads from lake, calculates KPIs, outputs JSON/models
+
+
+
+
+============================================
+
+
+
+ผู้บริหารพูดอะไร (Oppday Q3/69)
+ความเสี่ยง และเงื่อนไขเปลี่ยนใจ
+มูลค่า: ราคานี้บังคับให้เชื่ออะไร
+ตัวขับการเติบโต 1–3 ปี
+
+
+
+ตัวอย่าง UTP:
+สำหรับหุ้น factory อาจมี moat อ่อนตัวอย่าง UTP มีลูกค้าเป้นผู้ถือหุ้นหลักเกิน 50% ทำให้ ยอดขายไม่ผันผวน
+ยังรักษากำไรไม่เคยขาดทุนหนัก มีหนีน้อย run u-rate ได้ break even มาตลอด
+อยู่ในอุตสาหรกรรมมายาวนาน การเปลียนแปลง technology น้อยการ distrupt ทำได้อยากแต่ต้นทุนเป้น com
+และคู่แข่งจากจีนที่มีความสามารถสูงในเรื่อง efficiency and economy of scale
+
+
+
+
+
+discuss only no implement .
+
+I would like to have <ticker>_Quarterly_Report like this .
+
+1. แหล่งข้อมูลและคุณภาพข้อมูล
+2. สรุปงบ Quarterly <อะไรทำได้ดีอะไรทีไม่ได้ดี>
+3. Key Matric /ส่วนที่ชี่เป้นชี่ตาย เรียกว่าอะไรดี  คุณช่วยคิด wording หน่อย เพราะว่ากำไรจะผันผวนจาก key factor นี่
+4. แน้วโน้ว/ตัวชี้นำ  leading indicator / KPI Monitor 
+5. MD&A/Oppday/AGM/Thaivi/Broker สาระ(Tier 2/3)
+6. เทียบแหล่งภายนอกหลังสิ้นงวด (หลัง 2026-09-30)
+7. บทสรุป fact ที่สามารถ conclude ได้
+	-อันนีเพิ่มให้คุณเขียน wrap up สรุป
+8. Appendix — ไฟล์ที่เกี่ยวข้อง
+
+make a list your comment ,question and action point for me to achive let me know your comment and question 
+
+
+1. แหล่งข้อมูลและคุณภาพข้อมูล
+2. สรุปงบ Quarterly 
+
+2.A สรุปผลประกอบการล่าสุด executive summary อะไรทำได้ดีอะไรทีไม่ได้ดี
+
+from tearsheet "สรุปผลประกอบการล่าสุด — Q2/2569 (ก.ค.–ก.ย.69)"
+
+note:*สรุปผลประกอบการล่าสุด — Q2/2569 (ก.ค.–ก.ย.69) ( TMW งบ Q3 คือ งบ Q2 )บริษัท Japan มีบางบริษัทเป้นแบบนี
+เขียนคำอธิบาย 
+ตัวอย่าง TMW Q2/2569
+"Q2/2569 กำไรสุทธิ 111.30 ล้านบาท ลด 33.5% YoY และลด 10.5% QoQ เหตุหลักอยู่ที่ส่วนงานแมกนีเซียม (โครงกล้อง):"
+
+2.B งบกำไรขาดทุน
+ใช่ตารางเดิม มีตัวเลขชัดเจนเพื่อเอามาดูได้ไม่ต้องเปิดงบ
+
+-add
+กำไรขาดทุนรายไตรมาส 16 ไตรมาส (ล้านบาท) from tearsheet
+จุดประสงค์ให้ดูได้ง่าย เห็นภาพเปรียบเทียบได้
+
+-add
+เทียบไตรมาสเดียวกันข้ามปี (seasonality) — ไตรมาสตามรอบบัญชีบริษัท from tearsheet
+จุดประสงค์ให้ดูได้ง่าย เห็นภาพเปรียบเทียบได้
+
+3. Key Matric /ส่วนที่ชี่เป้นชี่ตาย เรียกว่าอะไรดี  คุณช่วยคิด wording หน่อย เพราะว่ากำไรจะผันผวนจาก key factor นี่
+TMW =ส่วนงานและบันไดกำไร
+UTP =บันไดกำไร มาจาก Spread / Implied Paper Spread
+
+3.A หัวข้อนี่เป็น ปัจจัยหรือ keyword ที่มากระทบกับ GP มากที่สุด
+TMW =ส่วนงานและบันไดกำไร
+
+UTP = 📌 ตัวชี้วัดจริงล่าสุดที่มีในฐานข้อมูล (Latest Verified Metrics by Source Period)
+UTP = 📈 แนวโน้ม Implied Paper Spread (บาท/ตัน) — ข้อมูลจริง MOC HS48 vs HS4707.10
+
+
+
+3.B 
+TWM=product mix และ GPM mix รายปีบัญชี
+UTP=
+♻️ ต้นทุนเศษกระดาษนำเข้า (304020000 / 4707.10), ราคาในประเทศ (วงษ์พาณิชย์) และดัชนีตลาดโลก (BusinessAnalytiq)
+🚢 ปริมาณและราคานำเข้า/ส่งออก แยกตามประเทศต้นทาง — Top 5 Countries (Verified UN Comtrade / Thai Customs / MOC)
+
+4.แน้วโน้ว/ตัวชี้นำ 
+example: TMW 
+need to capture from CIPA.
+(CIPA, Tier 3) และ watchlist need to capture from CIPA.
+example: UTP 
+🏭 ดัชนีผลผลิตอุตสาหกรรม (MPI), ปริมาณผลิต/ขายในประเทศ และอัตราการใช้กำลังการผลิต (OIE ISIC 1701 & ISIC 1702)
+📊 สัดส่วนการทะลักของสินค้านำเข้า (Import Penetration Ratio) vs อัตราการใช้กำลังการผลิต OIE (Cap Util)
+อธิบายย้อนหลังสิ่งที่เกิด
+หาหัวข้อข่าวที่มากระทบการทุ่มตลาด สะภาวะราคา raw matterial ปัจจัยที่ทำให้ raw matterial ผันผวน
+
+หุ้นแต่ล่ะตัวไม่เหมือนกัน
+
+TMW งานสินค้าทีทำแน้วโน้วของ digital camera and auto
+UTP spread sale price vs raw matterial price
+ต้นทุนพลังงาน เศษฐกิจ ส่งออกผลไม้ คู่แข่งการทุมราคา 
+
+ประเด็นที่น่าจับตา
+
+
+
+5. MD&A/Oppday/AGM/Thaivi/Broker สาระ(Tier 2/3)
+
+6. บทสรุป fact ที่สามารถ conclude ได้
+-อันนีเพิ่มให้คุณเขียน
+
+7. เทียบแหล่งภายนอกหลังสิ้นงวด (หลัง 2026-09-30)
+
+
+8. Appendix — ไฟล์ที่เกี่ยวข้อง
+
+
+
+
+
+
+
+
+
+
+
+
+=============================================
+
+I have create dashboard with AGY to fetch data from public web.
+
+here is readme for detail.
+
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+here is report.
+
+D:\.AI\my_project\dashboard\report
+
+I wonder what should do with this report.
+I think it usual .
+I plan to ask D:\.AI\my_project\my_th_factory skill to use this report.
+but not sure what kind of source I should let skill know.
+
+
+
+=============================================
+
+
+https://tradereport.moc.go.th/th/stat/reporthscodeimport01
+
+47
+4707
+470710
+47071000
+47071000000
+
+
+470710
+
+KGM
+
+            ที่เป็นกระดาษหรือกระดาษแข็ง ชนิดกระดาษคราฟต์ที่ไม่ได้ฟอก หรือชนิดลูกฟูก
+
+ส่งออก
+
+นำเข้า
+
+47071000
+
+KGM
+
+                  ที่เป็นกระดาษหรือกระดาษแข็ง ชนิดกระดาษคราฟต์ที่ไม่ได้ฟอก หรือชนิดลูกฟูก
+
+ส่งออก
+
+นำเข้า
+
+47071000
+
+000/KGM
+
+                           ที่เป็นกระดาษหรือกระดาษแข็ง ชนิดกระดาษคราฟต์ที่ไม่ได้ฟอก หรือชนิดลูกฟูก
+
+
+
+**กระทรวงพาณิชย์ (`tradereport.moc.go.th`):** 
+รหัส 9 หลัก 
+`304020000` (เศษกระดาษ), 
+`304010000` (เยื่อกระดาษ), 
+`305030000` (กระดาษคราฟท์), 
+`305040000` (กระดาษและกระดาษแข็ง), 
+`419010000` (บรรจุภัณฑ์กระดาษ) แยกตามประเทศต้นทางหลัก (จีน, เวียดนาม, มาเลเซีย, อินโดนีเซีย, สหรัฐฯ)
+
+
+
+
+
+
+INVENTORY (แท่ง) vs ลูกหนี้การค้า / DIO > remove 
+
+7. ตัวชี้นำ และ watchlist
+
+D:\.AI\my_project\dashboard\README.md
+http://127.0.0.1:7777/
+
+
+
+D:\.AI\my_project\dashboard\README.md
+
+TAB 1:
+
+
+
+
+Tab4
+-Add this graph
+Import Penetration Ratio [2026-09] MoM |  YoY
+ 
+OIE Cap Util 1701 MoM |  YoY
+OIE Cap Util 1702 MoM |  YoY
+
+
+
+
+=========================================================================
+
+
+- [ ] 
+- [ ] 
+
+
+Questions for owner
+
+- [ ] Should Section 6 be in ALL thesis templates (hospital too) or factory only?
+>> only factory first.
+- [ ] Should leading-indices\ folders be tracked in git or be .env-based path?
+>> git
+- [ ] ต้องสร้าง <TICKER>_quarterly_guide.md template หรือใช้ thesis.md แค่ section เดียว?
+>> ไม่รู้มีข้อดีข้อเสียแตกต่างกันอย่างไร
+- [ ] Phase 2 cleanup: ทำทันที หรือเรื่อย ๆ?
+>> put in pending will do at once when ready 
+
+usa import tax exceed capacity
+232 15% หม้อแปลงขนาดใหญ่
+301
+
+
+===============================================
+As you are profession of financials expert ?
+and you are greate investor lence.
+
+this skill aim to analyse thai factory .
+How does it work ?
+Which step consume token ?
+It seem to me some step comsume the token and do check ,cross check and verify number.
+regarding to number if there is less than 1% we can relax.
+can I skip or wave some of step ?
+How to skip ? any option .
+
+which step or phase is not complete ?
+do you have any other solution to improve and make it more efficiency.
+any advice or recommend to improve ?
+
+
+ผู้พัฒนาโมเดล "No Moat"
+
+question:
+
+S3 NotebookLM ,why notebookLM need 15K token ?
+I mean you ask nlm.
+
+S6 writers	1 writer, sliced: ~50k	3 lanes, sliced: ~170k	3 lanes, full inputs + parent: ~330k
+why number of lanes cause more ?
+
+S7 why need many round run ?
+Render once: run check until CLEAN before render, so you don't get v1…v7 of the same quarter.
+why importance ?
+why I can use latest version of quarter ?
+
+| S7 fix rounds | Deep-dive v1→v6, quarterly v1→v7, tearsheet v1→v8 | High — each round re-reads errors and edits the large JSON |
+| ------------- | ------------------------------------------------- | ---------------------------------------------------------- |
+
+
+in case I have Q3/2569 and I run for Q4/2569 would consume same token as Q3/2569 ?
+
+6. My recommendations, highest token savings first
+Add the ±1% / ±0.1pt tolerance in bad_numbers() >Done.
+How about other bullet 
+
+ยืนยัน: Thstock\ ย้ายไปที่อื่นแล้ว	path ใหม่ คือ
+
+"D:\data_lake\TH"
+
+แล้วแก้ทุกจุดในแท็บ "ไฟล์ที่ต้องแก้" ที่การดำเนินการ = แก้
+
+ยืนยัน: data\ ย้ายไปที่อื่นแล้ว	path ใหม่ คือ
+
+"D:\data_lake\etc\sectors"
+
+แล้วแก้ทุกจุดในแท็บ "ไฟล์ที่ต้องแก้" ที่การดำเนินการ = แก้
+
+
+## Agent Operating Principles (for CLAUDE.md)
+1. **Verify, Don't Guess:** Never claim a bug is fixed or a root cause is found without reading the actual code and running a verification command/test.
+2. **Consult FEATURE_MAP.md First:** Check the feature map before searching the repo to locate entry points and selectors.
+3. **Hard Checks Must Pass:** Run all linters, type checks, and tests before finishing. Do not bypass errors.
+4. **No Noisy Comments:** Do not add comments explaining past changes or user instructions; let clean code and atomic commits speak for themselves.
+5. **Follow Local Conventions:** Match the exact folder structure and patterns of existing features.
+
+
+I have Playbook,thesis and Q&A  in following folder of htech ,how can I upload to my-th-factory ? or shall we create new folder for project to read ? because I will have for other stock as well,I like to make as structure and good format .
+D:\.AI\my_project\my_th_factory\doc\playbook-qa
+
+Here is thesis,playbook,QA input file and folder.
+D:\.AI\my_project\my_th_factory\user-input
+<ticker>_thesis.md
+<ticker>_Playbook.md
+<ticker>_QA.md
+
+I always put into this . where can we keep configuration that skill or s0 know where to find.
+then it not need to ask and search unless it not available .
+
+
+
+HTECH
+ประเด็นจากเอกสารที่ขัดกับ thesis ของคุณ (อยู่ใน conflicts ของรายงาน):
+
+HDD เป็น 26% ของรายได้ ไม่ใช่ 35–45%: FY2568 ได้ 312 ลบ. โดยบริษัทใหญ่คิดเป็น 14% ส่วนยานยนต์ใหญ่กว่าคือ 491 ลบ. = 40% (One Report 2568 L624, L646–647)
+MDP ไม่ได้อยู่ในช่วงเก็บเกี่ยว:
+ปี 2568 เสียลูกค้าหลัก 2 ราย จนด้อยค่าค่าความนิยมทั้งก้อน 59.80 ลบ. (หมายเหตุ 17)
+อัตราใช้กำลังการผลิต 42.66% และ MD&A Q3/2569 ระบุว่ารายได้ MDP ยังต่ำกว่าปีก่อน 30.06 ลบ.
+สัดส่วนรายได้ MDP 30–35% ที่ thesis ใช้ ไม่มีในเอกสาร
+GPM ปกติไม่ใช่ 28–30%: งบ FY2563–FY2568 อยู่ในช่วง 31.0–36.3%
+operating leverage ยืนยันด้วยงบแล้ว: 9M/2569 รายได้ +14.9% แต่กำไรปกติ +73.0% และ SG&A/รายได้ลดเป็น 21.0%
+
+ข้อมูลอื่นที่ตรวจแล้ว:
+
+อัตราใช้กำลังการผลิต: ไทย 39.44%, HM 69.34%, MDP 42.66%, เวียดนาม 92.55% บริษัทเขียนไว้เองว่านับเป็นจำนวนชิ้นและไม่สะท้อนการใช้เครื่องจักรจริง
+ราคาทังสเตนคาร์ไบด์ขึ้น 7–8 เท่าใน Q1/2569 (Oppday, Tier 2) แต่ GPM ส่วนงานผลิต 9M/2569 ยังขึ้นเป็น 41.6%
+นโยบายปันผลขั้นต่ำ 40% ของกำไรสุทธิ ส่วน share swap คือ 27,153,900 หุ้น ราคา 8.15 บาท (Tier 2)
+
+ยังยืนยันไม่ได้ (อยู่ใน pending):
+
+งบลงทุนปี 2569 ที่ NotebookLM อ้างว่าประมาณ 50 ลบ. ไม่อยู่ในบรรทัดที่อ้าง
+สัดส่วน nearline HDD / HAMR
+กำไรของ MDP และ HV แยกรายบริษัท
+รายชื่อคู่แข่ง
+จำนวนหุ้นที่ออกจริงจาก share swap
+
+
+งานถัดไปที่น่าจะทำ เลือกข้อเดียวต่อ session:
+
+Retro: เลื่อนชั้น L14–L28 และอนุมัติ L29–L39
+Re-render รายงาน UTP เพราะเงินสดสุทธิในฉบับที่ publish ไปแล้วสูงเกินจริงเล็กน้อย (ขาด lease_lt 0.9–4.7 ลบ. ต่องวด)
+หุ้นตัวถัดไป (TOG หรือ TRT)
+
+ประโยคเปิดที่ใช้ได้ เช่น "
+
+retro หลังจบ HTECH ตาม memory.md
+
+HTECH : regarding to HTECH_Quarterly_Report_Q*  report  ;  Leading indicator , "_ยังไม่มีไฟล์ leading indicator (leading_cipa.py HTECH)_" . 
+I have create the dashboard http://127.0.0.1:7777/ and there are information like Tab1-Tab5.  
+TAB1 have "5-Signal Leading Indicator Scorecard" . 
+I wonder you can go thought this ,study , take in as intput , interpreted the situation .
+I not sure the way how you  integrate this inform as it was create as dashboard for me to monitor.
+ 
+here how run and get information.
+power shell.
+cd D:\.AI\my_project\dashboard
+streamlit run app.py
+
+or do you need access project folder and skill.
+
+D:\.AI\my_project\dashboard
+
+
+#	สัญญาณ	ค่าล่าสุด	ป้าย dashboard	ความเห็นผม
+1	ส่งออก HDD (HS 847170) + HS 8207	ไม่มีข้อมูล (ดึงไม่สำเร็จ)	⚪	ตัวนี้ผูกกับธุรกิจ HTECH มากที่สุด แต่ว่างอยู่ จุดอ่อนใหญ่สุดของชุดนี้
+
+
+
+2	Module 5: HTECH Financials	htech_subsidiary_np	FAILED
+
+
+HTECH_finance_model_v1
+and 
+HTECH_Deepdive_2569_v2
+
+เราเพิ่ม TAB in sheet แล้ว Track แบบใน attach file  Analysis HTECH2024.xlsx TAB "Revenue by Country"
+
+
+
+/js_th_factory TOG Mode 1 initial coverage FY2568 + Q3-2569
+- Oppday Q3-2569: <ดึงแล้ว / ข้ามได้>
+- guru: thaivi_guru ; playbook/QA/thesis ใน user-input = <tier 3/ การใช้ QA and thesis>
+- peers: < none> ; fire OP1 = fire_gl นอก core
+- leading: HS 9001.40/9001.50 8 หลัก ผูกกับส่วนงาน <...>
+เริ่มที่ S0 + source ledger ให้ผมดูก่อนเขียน
+
+importance note: need report with quality ,minimum token , slow work is ok.
+
+
+
+1# do not ดึงเอกสารกลุ่มโรงพยาบาลมาให้ TOG
+2# done, Oppday Q3-2569 ,pls check
+3# Leading: ช่องส่วนงานยังเป็น <...>
+
+HS Code 9001.50 / 9001.40 (ยอดส่งออก-นำเข้า)9001.50 คือรหัสสินค้า เลนส์แว่นตาที่ทำจากวัสดุอื่นที่ไม่ใช่แก้ว (เลนส์พลาสติก) ซึ่งเป็นสินค้าหลักของ TOG ส่วน 9001.40 คือ เลนส์แว่นตาที่ทำจากแก้ว (เลนส์กระจก)Monthly Export & Strategic Destination: คือ ยอดส่งออกรายเดือนของไทย ในพิกัดนี้ โดยเจาะจงดูเฉพาะประเทศปลายทางหลักของ TOG ได้แก่ สหรัฐฯ (ที่ตั้งคลัง TOG USA), โปแลนด์/ยุโรป (ที่ตั้งคลัง TOG Europe), ออสเตรเลีย/นิวซีแลนด์ และเอเชีย   Quarterly HS 9001.50 vs. TOG Revenue (Pearson r = -0.29): คือการวัดความสัมพันธ์ทางสถิติ ค่า r ติดลบ (-0.29) สะท้อนว่ายอดส่งออกรวมของไทย ไม่ได้วิ่งตามรายได้ TOG แบบ 100% เนื่องจากในไทยมีผู้ผลิตเลนส์รายใหญ่อื่นส่งออกในพิกัดเดียวกันด้วย และบางช่วง TOG ส่งสินค้าไปสต็อกไว้ที่คลังในสหรัฐฯ/โปแลนด์ก่อนจะทยอยรับรู้รายได้จริงInbound Monomer/Machinery: คือ ยอดนำเข้าวัตถุดิบ (โมโนเมอร์) ซึ่งคิดเป็นสัดส่วนราว 40%–50% ของต้นทุนขาย (COGS) รวมถึงยอดนำเข้าเครื่องจักร ใช้ดูสัญญาณล่วงหน้าว่าโรงงานกำลังเร่งสั่งวัตถุดิบมาผลิตหรือขยายกำลังการผลิตหรือไม่   
+
+4#บทวิเคราะห์ DAOL 10 ฉบับ
+นำเข้าให้ด้วย DAOL เป็น Broker
+5# ThaiVI ที่ Mode 1 อ่าน: ยังเป็นข้อมูลใน seed
+>> I will it later 
+
+ThaiVI ที่ Mode 1 อ่าน: ยังเป็นข้อมูลใน seed ของ Thstock (30 พ.ย.) ไม่ใช่ไฟล์ใน lake (1 ธ.ค.) ต้องแก้ใน bot
+
+
+
+=== give me lessen learn for example:
+1# do not ดึงเอกสารกลุ่มโรงพยาบาลมาให้ TOG
+2# done, Oppday Q3-2569 ,pls check
+3# Leading: ช่องส่วนงานยังเป็น <...>
+4# why still look for \thstock
+
+
+
+
+
+
+Q/A/
+
+ผมมีคำถาม 3 ชุดเพิ่มให้ยิ่งที่ล่ะชุด
+
+ชุดที่ 1 · คำถามเปิด 7 ข้อ (ยิงก่อนทุกครั้ง)
+จากโครง Research Doc 3 องก์ — ยิงตอนเปิดหุ้นใหม่ ก่อน blind-spot · ข้อที่เป็นงานสังเคราะห์ (thesis 1 ประโยค · มุมมองเรา · คำตัดสิน) ไม่ยิง NotebookLM
+3P-Q1 (1.1): บริษัททำอะไร รายได้แต่ละ segment มาจากไหน %mix เท่าไหร่ — cite งบ segment
+3P-Q2 (1.5/2.5): KPI หลักของธุรกิจนี้ (unit economics/margin/growth) ตัวเลขจริง 3 ปีล่าสุดเป็นเท่าไหร่ — cite
+3P-Q3 (2.1/2.2): มีหลักฐานอะไรในงบว่าลูกค้า lock-in / switching cost / pricing power (retention, take-rate, ASP trend, contract length) — cite
+3P-Q4 (2.3): growth มาจาก volume, price, mix, หรือ new-segment — decompose จากงบ; backlog/capacity/RPO บอกอะไรเรื่อง runway — cite
+3P-Q5 (2.4): management compensation ผูกกับ metric อะไร (proxy/AR), insider ownership %, capital allocation ปีล่าสุด (buyback/div/capex/M&A) — cite
+3P-Q6 (1.4 Why-Now): มี catalyst/บรรทัดในงบ-transcript ที่ชี้เหตุการณ์ 6-18 เดือนข้างหน้า (guidance, ramp, contract, product, regulatory date) ไหม — cite
+3P-Q7 (3.1): งบ imply growth/margin อะไรที่ราคาปัจจุบันบังคับให้เชื่อ (สำหรับ reverse-bridge) — ดึงเลขฐาน (EPS/FCF/share) — cite
+
+
+ชุดที่ 2  · Blind-spot sweep 3 ข้อ (บังคับทุกครั้ง)
+ถามแบบนี้ AI ต้องหาสิ่งที่ "ขัด" กับเรื่องเล่า ไม่ใช่สิ่งที่สนับสนุน · แทน <หัวข้อ> ด้วยชื่อบริษัท/ประเด็น
+ข้อ 1 — อะไรในเอกสารที่ขัดกับเรื่องเล่าหลัก หรือขัดกับสิ่งที่คนส่วนใหญ่เชื่อ
+What data, claim, or trend in these sources contradicts the overall narrative or the most common assumption about <หัวข้อ>?
+ข้อ 2 — ตัวเลข/รายละเอียดที่น่าประหลาดใจที่สุด ที่ฝังอยู่และคนอ่านมักข้าม
+What is the most surprising or unexpected number, fact, or detail buried in these sources that most readers would overlook?
+ข้อ 3 — เอกสารแต่ละฉบับขัดกันเองตรงไหนบ้าง — ลิสต์ทุกจุด
+Are there any points where these sources disagree with each other, or where the data in one source conflicts with claims in another? List each conflict.
+
+
+ชั้น 3 · · คลังคำถามนิติเวชงบ F1–F18 (เลือกตามอาการ)
+ไล่ดู "ถามเมื่อ" — ข้อไหนตรงกับลักษณะธุรกิจ/thesis ให้ถาม ข้อไหนไม่ตรงข้าม · ทุกข้อเกิดจากบทเรียนที่จ่ายค่าเรียนแล้ว
+F1
+ถามเมื่อ: segment ที่กำลังโตถูกชูเป็นหัวใจ thesis
+"Of <segment> revenue, what % comes from external customers vs intersegment/affiliated entities? Exact figures."
+บทเรียนต้นทาง: INTC foundry 98.3% internal (INTC-1)
+F2
+ถามเมื่อ: ใช้ net income / PE ในการ valuation
+"Which items in net income are non-operating, unrealized, or one-time (investment fair-value, disposals)? GAAP vs adjusted gap?"
+บทเรียนต้นทาง: GOOGL net income บวม $62.6B (T11) · GEV trailing PE บิด one-time
+F3
+ถามเมื่อ: มี AI/expansion capex ก้อนใหญ่
+"Capex guidance vs free cash flow — how did FCF change YoY, and what funds the gap (debt/equity/cash drawdown)?"
+บทเรียนต้นทาง: T11 capex-vs-cashflow · NBIS ATM dilution
+F4
+ถามเมื่อ: total growth ต่ำกว่า star segment ชัดเจน
+"Exact revenue + YoY per segment — which segments drag total growth, and are they being exited or part of core?"
+บทเรียนต้นทาง: BABA total +3% vs cloud +38% (2026-06-11)
+F5
+ถามเมื่อ: thesis พึ่ง backlog / RPO / LTA / สัญญายาว
+"Which portion of backlog is firm contractual (RPO, take-or-pay, prepayment) vs framework agreement/MoU/reservation?"
+บทเรียนต้นทาง: GEV-C1 slot-reservation vs RPO · Choke-Owner #5
+F6
+ถามเมื่อ: มี annual report 2 ปีในถัง (ควรถามแทบทุกเคส)
+"Which risk factors were added, removed, or materially changed vs the prior year's annual report? Quote the new language."
+บทเรียนต้นทาง: INTC self-kill-switch โผล่จาก risk factors (INTC-2)
+F7
+ถามเมื่อ: ธุรกิจ platform / royalty / take-rate
+"Is revenue growth driven by monetization rate (take-rate/royalty per unit) or by volume (GMV/units)? Split the two with figures."
+บทเรียนต้นทาง: ARM royalty ladder vs unit growth (T7)
+F8
+ถามเมื่อ: cash pile / buyback เป็นส่วนของ thesis (โดยเฉพาะ foreign/VIE)
+"Where is the cash held (onshore/offshore, restricted, at which entity)? What constraints on funding buyback/dividend?"
+บทเรียนต้นทาง: BABA VIE cash-floor question (2026-06-11)
+F9
+ถามเมื่อ: รายได้กระจุก / มีดีลกับผู้ถือหุ้น-พันธมิตร
+"Top customers' revenue share + all related-party transactions — any customer that is also an investor/JV of the company?"
+บทเรียนต้นทาง: AAOI 96.6% · NVDA 54% · Bloom ลูกค้า=JV ตัวเอง · ขยาย 2026-09-26 (EOSE): ถามต่อเสมอ — "Did the company contribute cash or equity into any entity that is also its customer (captive customer / circular funding)? And did revenue from third parties fall because capacity was allocated to the related party first?" (EOSE ใส่ $112.6M เข้า FPUSA = เงินเพิ่มทุน RDO+rights พอดี · รายได้ Q2'26 เป็น related party 80% ขณะรายได้บุคคลที่สามลด — ต้องแยกดีมานด์ภายนอกอ่อนจริงออกจาก capacity allocation confound) 2026-09-26_EOSE-research-insights EOSE-4/EOSE-5
+F10
+ถามเมื่อ: bottleneck/scarcity play (คู่กับ Choke-Owner Scorecard)
+"Is revenue capacity-gated or demand-gated? What is the capacity expansion timeline and what input constrains it?"
+บทเรียนต้นทาง: NLM capacity Q ได้ผลดีกับ COHR/LITE/FN (2026-06-08)
+F11
+ถามเมื่อ: wholesale/distributor model · earnings-quality thesis · "กำไรบัญชีดูดีแต่ cash?"
+"Give receivable days, inventory days, payable days, and the resulting cash-conversion cycle — for the last 3 years and vs the closest peer. What is the OCF-to-net-income ratio, and how much of headline profit converted to operating cash? Quote the aging table (>90-day past due)."
+บทเรียนต้นทาง: 361 CCC 192 วัน = 2.2x Xtep · OCF/NI สวิง 6%→62% · aging tail +153% ซ่อนใต้ turnover นิ่ง (T32, 2026-06-24)
+F12
+ถามเมื่อ: growth company ที่ฐานหุ้นโต · funds growth ด้วย equity · negative FCF · raise บ่อย
+"What is the diluted share-count trajectory over the past 3-4 years, and which instruments are outstanding or recently issued (ATM, convertibles, warrants, secondary)? Is revenue growth funded by dilution (shares rising alongside revenue)? Compare per-share vs absolute growth, and state FCF (is the raise required or opportunistic?)."
+บทเรียนต้นทาง: AAOI share 28M→80M (2.9x) + $600M ATM + FCF −$350M; per-share โตช้ากว่า absolute (T4, 2026-06-24)
+F13
+ถามเมื่อ: inventory growth > revenue growth · inventory-days / inventory-to-revenue rising (โดยเฉพาะ commodity / manufacturing / input-price-linked) — "inventory บวม = healthy build หรือ demand-warning?"
+Inventory-health 3-test: (1) "Break inventory into raw-material / WIP / finished-goods — which component is driving the increase? Give the figures." (raw/WIP-led = production ramp/healthy · finished-goods พองเดี่ยว = ของค้าง/worry) · (2) "Did contract-liabilities / customer-prepayments grow at least as fast as inventory? Exact figures." (order-backed vs speculative) · (3) "Did trade-payables grow with — or faster than — inventory? What is payables-to-inventory?" (>> 1x = supplier-financed, cash-risk ต่ำ) · (4) "What was capacity-utilization and market-share direction over the same period?" (util สูง + แย่ง share = ไม่ใช่ overproduction) · แยก value-inflation (input แพงฝังใน cost/unit) vs physical-volume build
+บทเรียนต้นทาง: CATL inv +58% > rev +17% (days 79→110) ดูน่ากลัว → contract-liab +77% + payables 3.2x inv + util 96.9% = resolved healthy build; 2022 spike = lithium-value vs 2024-25 = physical build (METHOD-COMMODITY-2, 2026-07-05)
+F14
+ถามเมื่อ: หุ้นที่โฆษณา backlog / bookings / total-contract ก้อนใหญ่ (DC-power, project-based, order-driven) — โดยเฉพาะเมื่อ backlog ถูกใช้เป็น downside-protection หรือ ถูก short-seller โจมตี (ต่อยอด F5)
+Backlog/RPO/Guarantee reconciliation 3-test: (1) "What is audited RPO (ASC 606 unsatisfied/partially-unsatisfied performance obligations) — exact figure — vs the marketed backlog headline? Reconcile the gap." (2) "Is there a separate performance-guarantee liability / contingent-obligation number disclosed? Give the figure — short-sellers usually quote *this*, not RPO." (3) "What does the marketed backlog include (terminable framework orders / ITC monetization / multi-year O&M service)? Break it into firm-contractual vs conditional." — reconcile ก่อนจะเชื่อ downside-protection หรือ เชื่อ short-thesis ตัวใดตัวหนึ่ง
+บทเรียนต้นทาง: BE: marketed $20B ≠ audited RPO $419.4M ≠ perf-guarantee liability $480.7M ≠ short-report $492M — 4 เลขวัดคนละอย่าง; ทั้ง bull (backlog=protection) และ bear (short-number) หยิบเลขคนละตัวมาเถียงกันโดยไม่ reconcile (BE-1, 2026-07-11_BE-deepdive-insights, 2026-07-11)
+F15
+ถามเมื่อ: backlog/RPO เป็นเสา bull และ บริษัทมี lease/fixed-commitment ก้อนใหญ่ (infra, DC, utility-like, neocloud) — ต่อยอด F5 (firm แค่ไหน) + F14 (เลขไหนจริง/magnitude) ด้วยมิติที่สาม: duration — "duration ของ backlog/RPO ที่หนุนรายได้ กับ duration ของ fixed commitments ห่างกันแค่ไหน?"
+Duration-mismatch test: (1) "What is the weighted-average duration of RPO, and what % is recognized within 12 months? (10-K/10-Q revenue note — exact figures)" (2) "What is the remaining term of finance and operating leases, plus uncommenced leases and take-or-pay/purchase obligations — terms and total amounts?" (3) "State the ratio of commitment duration to RPO duration, and the portion of fixed commitments that has no contracted revenue behind it." — บริษัทที่ commit ต้นทุนยาวกว่าสัญญารายได้ = แบกความเสี่ยง demand/pricing ของรอบถัดไป โดย backlog ปัจจุบันคุ้มครองไม่ถึง
+บทเรียนต้นทาง: MSFT: RPO $627B duration ~2.5 ปี (25% รับรู้ใน 12 เดือน) vs finance-lease term 13 ปี + uncommenced leases $196.6B ทยอย commence FY2026-31 term 1-21 ปี (10-Q FQ3 FY26) — commitment ยาวกว่ารายได้ที่มีสัญญา ~5-8 เท่า (2026-07-12_MSFT-capex-guidance-three-buckets-insights MSFT-9) · BE T43: marketed $20B vs audited RPO $419.4M = มิติ magnitude (F14) ที่ต่อกับมิติ duration ข้อนี้ (BE-1) · NBIS T3: contract duration vs GPU commoditization clock ~18-24 เดือน/รุ่น · ใช้กับ T13 power cluster · ai-gpu-debt-financing · discovered_via: InvestHub MSFT deep dive review 2026-07-12 (opinion-tier เบาะแส — ตัวเลขทั้งหมด verify GREEN กับ filing, ดู `research-docs/MSFT-investhub-verify-2026-07-12.md`)
+F16
+ถามเมื่อ: growth ที่ยังขาดทุน · มูลค่าขึ้นกับ narrative/คำมั่นของผู้บริหาร (margin path, capacity ramp, revenue guide) — Promise ledger
+"List every quantified target management gave across the last 4 earnings calls/releases — metric, date given, due date, speaker, exact quote — and the actual outcome for each (hit / missed / moved / silently dropped). Then group the misses by root cause: which misses trace back to the same operational cause? Quote where management explains each cause." — ให้นับ รากอิสระ ไม่ใช่นับจำนวนครั้งที่พลาด · ยิงคู่ transcript เสมอ (ต้นเหตุมักอยู่ใน call ไม่ใช่ filing — 2026-09-26_METHOD-nlm-paraphrase-and-transcript-source M-B)
+บทเรียนต้นทาง: EOSE: เป้าพลาด 5/5 แต่ 4 ครั้งมาจากรากเดียว (downtime ไลน์ 1 ราวกลาง 30% เทียบเป้า ~10%) ⇒ memo นับเป็นหลักฐานอิสระหลายชิ้น = นับซ้ำ (แย้งจับได้) · หลักฐานอิสระจริง ≈ 1-2 ชิ้น: พิสูจน์ว่าคาด เวลา ผิดซ้ำ ไม่ได้พิสูจน์ว่า ทิศทาง ผิด (2026-09-26_EOSE-research-insights EOSE-2 · `research-docs/EOSE-contrarian-review.md` · `research-docs/EOSE-research-doc-rev3.md` §3.4)
+F17
+ถามเมื่อ: มี preferred / convertible / warrant / JV ที่มี waterfall หรือสิทธิเหนือหุ้นสามัญ — Capital-stack ladder (คู่กับ F12: F12 = ขนาด dilution ที่เกิดแล้ว · F17 = กลไกที่จะยิงในอนาคต)
+"For each senior instrument (preferred series, convertible, warrant, JV unit class): (1) the anti-dilution formula — full ratchet or weighted-average (broad/narrow)? quote the formula from the Certificate of Designation / indenture; (2) the list of Excluded Issuances and whether ordinary registered offerings/rights offerings trigger adjustment; (3) cash redemption / put dates and minimum amounts; (4) liquidation preference and ranking vs common. For any JV: the distribution waterfall in normal operations vs on sale/liquidation — where does the company's own unit class rank?" · 🔴 บังคับดึงเอกสารต้นฉบับ (Certificate of Designation EX-3 / indenture / LLC agreement EX-10) เข้า source pack — ห้ามอนุมานสูตรจากตัวเลขหรือสรุปใน 10-Q/S-3
+บทเรียนต้นทาง: EOSE: valuation memo อนุมาน full ratchet (+~109M หุ้น) — CoD จริง = broad weighted-average `CR1 = CR0 × (OS+D)/(OS+PS)` ⇒ เพิ่มทุนที่ ~$3 กระทบแค่ ~+1.0-1.6M หุ้น · Series B ไถ่ถอนเป็นเงินสด มิ.ย. 2029-ม.ค. 2030 ขั้นต่ำ ~$319M (preferred ทำหน้าที่เหมือนหนี้) ที่ Researcher ไม่เห็นจน ตกหล่น จับได้ · FPUSA waterfall: Eos ใส่เงินสดมากสุดแต่ได้คืนหลัง A-2/C/D (2026-09-26_EOSE-research-insights EOSE-5/EOSE-8 · EOSE-C5-memo-full-ratchet-vs-cod-weighted-average · `research-docs/EOSE-omission-review.md`)
+F18
+ถามเมื่อ: เครดิตภาษี/เงินอุดหนุนรัฐถูกบันทึก ลด COGS หรือเป็นรายได้ (US 45X/IRA PTC-ITC, BOI ไทย, เงินอุดหนุนรัฐบาลจีน, CHIPS grant) — Subsidy-stripped margin
+"How much subsidy/tax credit was recognized each quarter (last 4-8 quarters), and on which P&L line (reduction of COGS / revenue / other income)? Do the company's 'adjusted' metrics (adjusted gross margin, adjusted EBITDA) include it? How much is still a receivable (not yet cash)? Quote the phase-down / sunset schedule." — แล้วคำนวณ margin ไม่รวมเงินอุดหนุน เป็นฐานของ kill/entry gate
+บทเรียนต้นทาง: EOSE Q2'26: 45X $12.46M หักจาก COGS ⇒ GAAP GM −71.0% หลัง ได้เครดิต · ไม่รวม = −89.1% · adjusted GM ของบริษัท −62% บวกกลับแค่ SBC+D&A ⇒ ยังรวม 45X และเป้า +72 จุดวัดบนฐานนี้ · ลูกหนี้ 45X $33.8M (ยังไม่เป็นเงินสด) · filing: เครดิตเต็มถึง 2029 ทยอยลดถึง 2032 ⇒ หมดตั้งแต่ 2033 · เครดิตโตตามปริมาณ ⇒ GM ที่รายงานดีขึ้นได้โดยต้นทุนต่อหน่วยไม่ขยับ (2026-09-26_EOSE-research-insights EOSE-7)
+
+
+ภาษีของรายการไฟไหม้ Q2/69: ใช้ ETR 0% ตามสคริปต์ หรือกำหนดเอง
+>> I have no idea
+capex สินทรัพย์ไม่มีตัวตน Q2/69 ติดลบ
+>> need more detail
+รายได้ในประเทศ FY67 ใน One Report ไม่ตรงกัน (94.6 vs 116.3 ลบ.)
+>> can leave
+เอกสาร Tier 3 ใน notebook ยังไม่ได้ลบ
+>> already manual delete
+
+question:can you ask nlm , total capax need to invest in order to achive **สัดส่วนรายได้ Rx > 55%** ?
+how much already spent and how many more need ?
+how depreciation will look in next 3 year ?
+
+
+
+
+
+ตารางสรุปภาระภาษีของเงินค่าประกันไฟไหม้
+
+
+ประเภทเงินชดเชยประกันภัย	ภาษีเงินได้นิติบุคคล (CIT)	ภาษีมูลค่าเพิ่ม (VAT)	การจัดกลุ่มทางบัญชี/ภาษี
+ค่าสินไหมทรัพย์สิน (ไม่เกินต้นทุนสุทธิ)	ไม่ต้องเสีย (ชดเชยต้นทุนที่ตัดจำหน่าย)	ไม่ต้องเสีย	หักล้างกับมูลค่าซาก/ต้นทุนที่เสียหาย
+ค่าสินไหมทรัพย์สิน (ส่วนที่เกินต้นทุนสุทธิ)	ต้องนำมาคำนวณ (ยกเว้นเฉพาะภัยธรรมชาติ)	ไม่ต้องเสีย	มักจัดเป็นรายได้ฝั่ง Non-BOI (หักผลขาดทุนได้)
+ค่าสินไหมธุรกิจหยุดชะงัก (BI Claim)	ต้องนำมาคำนวณเต็มจำนวน	ไม่ต้องเสีย	จัดเป็นรายได้อื่นฝั่ง Non-BOI (หักผลขาดทุนได้)
+
+
+
+1. สรุปตัวเลขกำไรและภาษีของ SVI (ปีเกิดเหตุ vs ปีรับเงินประกัน)
+
+
+รายการ (งบการเงินรวม)	ปี 2557 (ปีเกิดเหตุไฟไหม้)	ปี 2558 (ปีรับเงินประกันก้อนหลัก)	หมายเหตุสำคัญ
+เงินชดเชยประกันภัยที่รับรู้	412 ล้านบาท	1,643 ล้านบาท	เป็นเงินชดเชยความเสียหายชำระก่อนบางส่วน
+กำไร (ขาดทุน) ก่อนภาษีเงินได้	(291) ล้านบาท	2,014 ล้านบาท	ปี 2558 พลิกมีกำไรจากเงินชดเชยและการฟื้นฟูการผลิต
+ค่าใช้จ่าย (รายได้) ภาษีเงินได้	13 ล้านบาท	(15) ล้านบาท	ปี 2558 บันทึกเป็นเครดิตภาษี (รายได้ภาษีเงินได้)
+กำไร (ขาดทุน) สุทธิหลังภาษี	(304) ล้านบาท	2,029 ล้านบาท	ปี 2558 กำไรสุทธิสูงกว่ากำไรก่อนภาษี 15 ล้านบาท
+อัตราภาษีที่แท้จริง (Effective Tax Rate)	ขาดทุนสุทธิ	-0.74% (ได้ประโยชน์ทางภาษี)	แทบไม่มีภาระภาษีจ่ายสุทธิเมื่อเทียบกับกำไรรวม
+
+
+2. ทำไม SVI ถึงเสียภาษีในอัตราที่ต่ำมาก (แทบเป็น 0%)
+
+แม้ตามกฎหมายอัตราภาษีเงินได้นิติบุคคลทั่วไปในไทยจะอยู่ที่ 20% แต่ในทางปฏิบัติ SVI มีปัจจัยทางภาษีที่ช่วยลดภาระภาษีลงอย่างมากในเคสนี้ครับ
+• การยกเว้นภาษีจากสิทธิประโยชน์ BOI: รายได้หลักจากการดำเนินงานของ SVI ในประเทศไทยได้รับบัตรส่งเสริมการลงทุน (BOI) ซึ่งยกเว้นภาษีเงินได้นิติบุคคล ทำให้ฐานกำไรส่วนใหญ่ของบริษัทไม่ต้องเสียภาษี 20% ตั้งแต่ต้น
+• ผลขาดทุนจากความเสียหายไฟไหม้ช่วยหักกลบ: ในปี 2557 บริษัทมีค่าใช้จ่ายและความเสียหายจากเหตุอัคคีภัยสูงกว่าเงินประกันที่ได้รับในงวดแรก ส่งผลให้เกิดผลขาดทุนสุทธิ 304 ล้านบาท และยังมีค่าใช้จ่ายฟื้นฟูต่อเนื่องในปี 2558 อีก 158 ล้านบาท ซึ่งนำมาหักกลบกับรายได้ที่ต้องเสียภาษีได้
+• โครงสร้างการชดเชยต้นทุนทรัพย์สิน: เงินชดเชยค่าสินไหมทดแทนส่วนใหญ่เป็นการชดเชยมูลค่าเครื่องจักร อาคาร และสินค้าคงเหลือที่เสียหายจริง เมื่อหักล้างกับมูลค่าต้นทุนสุทธิที่ตัดจำหน่ายออกไป จึงไม่เกิดส่วนต่างกำไรที่ต้องเสียภาษีจำนวนมากเหมือนกำไรจากการค้าปกติ
+• ผลต่างทางบัญชีและภาษีเงินได้รอการตัดบัญชี (Deferred Tax): ในปี 2558 บริษัทมีรายการปรับปรุงภาษีเงินได้รอการตัดบัญชี ทำให้ยอดสุทธิในงบกำไรขาดทุนแสดงเป็น รายได้ภาษีเงินได้ 15 ล้านบาท (กำไรหลังภาษีเพิ่มเป็น 2,029 ล้านบาท จากกำไรก่อนภาษี 2,014 ล้านบาท)
+
+

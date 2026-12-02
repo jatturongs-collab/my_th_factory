@@ -444,11 +444,12 @@ def build_md(p, nar, problems=()):
     w("\n### อนาคต: leading indicator ของตลาดปลายทาง (Tier 3 — เบาะแส ไม่ใช่ตัวเลขในตาราง)")
     ld = p.get("leading") or {}
     if ld.get("file"):
-        w("ทดสอบย้อนหลัง %s เทียบ CIPA: n = %s, ทิศทางตรง %s/%s, beta %s%s · รายงาน `%s`" % (
-            ld.get("segment"), ld.get("n"), ld.get("hits"), ld.get("n"), n2(ld.get("beta")),
+        ln = ld.get("lead_name") or "CIPA"        # leading_tog (owner 1 Dec 2569): Thai customs HS 90015000, not CIPA
+        w("ทดสอบย้อนหลัง %s เทียบ %s: n = %s, ทิศทางตรง %s/%s, beta %s%s · รายงาน `%s`" % (
+            ld.get("segment"), ln, ld.get("n"), ld.get("hits"), ld.get("n"), n2(ld.get("beta")),
             " (ตัวอย่างน้อยกว่า 8)" if (ld.get("n") or 0) < 8 else "", ld.get("report")))
         w("")
-        table(o, ["ไตรมาส", "ส่วนงาน YoY", "CIPA YoY"],
+        table(o, ["ไตรมาส", "ส่วนงาน YoY (Tier 1)", "%s YoY (Tier 3)" % ln],
               [[full(p, x["q"]), "%+.1f%%" % x["seg_yoy"], "%+.1f%%" % x["cipa_yoy"]] for x in ld.get("pairs") or []])
     elif not sector_block(o, p, "p1", head=True):
         w("_ยังไม่มีไฟล์ leading indicator (`leading_cipa.py %s`)_" % t)

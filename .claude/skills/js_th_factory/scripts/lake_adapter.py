@@ -183,6 +183,10 @@ def overlay(job, lake):
         for p in sorted(g.glob("*")):
             if p.is_file() and p.suffix.lower() in (".md", ".txt"):
                 job.copy(p, job.root / "md/analyst_notes" / ("guru_%s__%s" % (g.name, p.name)), "lake:references/guru/%s/%s" % (g.name, p.name))
+    # broker papers in the lake -> work\paper (Tier 3; owner 1 Dec 2569: TOG DAOL papers were invisible to Mode 1)
+    for p in sorted((lake / "references").glob("*_BROKER_*")):
+        if p.is_file() and p.suffix.lower() in (".pdf", ".txt", ".md"):
+            job.copy(p, job.root / "paper" / p.name, "lake:references/" + p.name)
     # fresh SET / Jitta factsheets fetched by mydata_bot (staging) - newer than the Thstock seed, so copy() takes them
     fsd = Path(CFG["mydata_dir"]) / "data" / "staging" / job.root.name / "md" / "factsheets"
     for p in sorted(fsd.glob("factsheet_*_%s.*" % job.root.name)) if fsd.is_dir() else []:
