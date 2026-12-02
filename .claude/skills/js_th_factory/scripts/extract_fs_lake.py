@@ -48,9 +48,17 @@ LABELS = {
         # exact label only: UTP puts 'รายได้อื่น' as an empty heading over sub-items (fire compensation, อื่นๆ) and an
         # unlabelled subtotal - a prefix match glued the heading to the first sub-item (L28)
         ("other_income", [r"รายได้อื่น\s*(-\s*สุทธิ)?\s*$", r"รวมรายได้อื่น\s*$", r"other income\s*(,?\s*net)?\s*$", r"total other income"]),
+        # TRT: three operating revenue lines (sales / services / construction contracts) and their own cost lines (owner
+        # decides how the workbook shows them; the extractor keeps each line and ties them to the totals)
+        ("rev_service", [r"รายได้จากการให้บริการ\s*$", r"(revenues? from )?services?( revenues?| income)?\s*$"]),
+        ("rev_contract", [r"รายได้ตามสัญญาก่อสร้าง\s*$", r"(revenues? from )?construction contracts?\s*$"]),
+        ("div_inc_is", [r"เงินปันผลรับ\s*$", r"dividend income\s*$"]),
         ("fin_inc", [r"รายได้ทางการเงิน", r"ดอกเบี้ยรับ", r"finance income", r"interest income"]),
         ("total_rev", [r"รวมรายได้\s*$", r"total revenues?\s*$"]),
         ("cogs", [r"ต้นทุนขาย", r"ต้นทุนการขาย", r"cost of (sales|goods sold)"]),
+        ("cogs_service", [r"ต้นทุนการให้บริการ\s*$", r"cost of services?\s*$"]),
+        ("cost_contract", [r"ต้นทุนตามสัญญาก่อสร้าง\s*$", r"cost of construction contracts?\s*$"]),
+        ("fv_loss", [r"ขาดทุนจากการวัดมูลค่ายุติธรรมของสินทรัพย์ทางการเงิน\s*$"]),
         ("selling", [r"ค่าใช้จ่ายในการขาย", r"(ต้นทุน|ค่าใช้จ่าย)ในการจัดจำหน่าย", r"selling (and distribution )?expenses?", r"distribution costs?"]),
         ("admin", [r"ค่าใช้จ่ายในการบริหาร", r"administrative expenses?"]),
         # HTECH: FX gain in the revenue section and FX loss in the expense section, two rows (fx_gl = gain - loss)
@@ -144,7 +152,7 @@ COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for s
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
 CASH_PAYMENTS = {"capex_ppe", "capex_intang", "capex_mold", "div_paid", "div_nci"}   # YTD can only grow (L32)
-ZERO_IF_ABSENT = {"other_exp", "fire_loss", "fire_comp", "impairment", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
+ZERO_IF_ABSENT = {"rev_contract", "cost_contract", "fv_loss", "div_inc_is", "other_exp", "fire_loss", "fire_comp", "impairment", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
          ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
@@ -160,6 +168,13 @@ NOTE_RX = re.compile(r"^[1-9]\d?(\.\d{1,2})?$")           # '2', '20', '20.3' (a
 
 
 NOTE_LIST_RX = re.compile(r"^\d{1,2}(\.\d{1,2})?(\s*,\s*\d{1,2}(\.\d{1,2})?)+$")   # '6, 8' / '17, 20' (note list)
+
+
+def is_note(cell, v):
+    """a note reference: '2', '20.3', or an Excel float of one ('2.1800000000000002' = 2.18)"""
+    if NOTE_RX.match(cell.strip()):
+        return True
+    return v is not None and 0 < v < 100 and abs(v * 100 - round(v * 100)) < 1e-6 and bool(NOTE_RX.match("%g" % v))
 
 
 def parse_num(cell):
@@ -201,6 +216,8 @@ def values_of(cells, note_col=None, group=False):
             nums = kept
     while len(nums) > (4 if group else 2) and NOTE_RX.match(nums[0][1]):
         nums.pop(0)                                         # group: 4 small values are figures (TOG finance income 64 | 114 | 899 | 126)
+    if group and len(nums) > 4 and is_note(nums[0][1], nums[0][2]):
+        nums = nums[1:]                                     # TRT EPS row: note '2.1800000000000002' then 4 figures
     if group and len(nums) > 4:
         # TOG: a stray '0' or a working-column figure sits in the cell right next to a real value (no blank cell between),
         # e.g. '2496963 | 0 | 2476017' or '630000000 | 573750000' - drop each value glued to the previous kept one
@@ -210,6 +227,14 @@ def values_of(cells, note_col=None, group=False):
                 kept.append(x)
         if len(kept) == 4:
             nums = kept
+    if group and len(nums) == 1 and is_note(nums[0][1], nums[0][2]):
+        return []                                           # TRT 'กำไร (ขาดทุน) ต่อหุ้นขั้นพื้นฐาน | 2.17' = heading + note no.
+    if group and len(nums) > 1 and is_note(nums[0][1], nums[0][2]) and all(v == 0 for _, _, v in nums[1:]):
+        nums = nums[1:]                                     # TRT '| ... | 7 | | 0 | | 0' = note 7, nil
+    if group and nums and all(v == 0 for _, _, v in nums):
+        return [0.0, 0.0]                                   # TRT '| | 0 | 0 | 0' = nil in every column
+    if group and len(nums) > 4:
+        nums = nums[:4]                                     # TRT: a working-column figure after the 4 statement columns
     if group:
         # group filer: [group current, group prior, company current, company prior] -> the group pair (owner 1 Dec 2569)
         while len(nums) > 4 and nums[-1][2] == 0:          # HTECH FY-2568 cash flow: stray trailing '0' cell
@@ -311,6 +336,8 @@ class Extractor:
             mu = UNIT_RX.search(joined)
             if mu:
                 scale = UNIT_SCALE[mu.group(2).lower()]
+            elif joined.strip().lower() in UNIT_SCALE:
+                scale = UNIT_SCALE[joined.strip().lower()]   # TRT: a bare 'บาท' row (no 'หน่วย:') above the column header
             if blk is None:
                 continue
             if st:
@@ -367,8 +394,10 @@ class Extractor:
             if blk["st"] == "IS":
                 if key == "other_income":
                     blk["oi_open"] = vals == []
-                elif key not in (None, "rev_sales", "fire_comp"):   # compensation = a sub-item under the heading
+                elif key not in (None, "rev_sales", "fire_comp", "fx_gain", "div_inc_is"):   # sub-items under the heading
                     blk["oi_open"] = False
+                if key is None and blk.get("oi_open") and re.fullmatch(r"อื่น\s*ๆ|others?", first, re.I) and vals:
+                    key = "oth_misc"                # TRT: 'รายได้อื่น' heading, '- อื่นๆ' sub-item, no subtotal row
             if key is None and pending and vals:
                 key = match(blk["st"], pending + " " + first)
             elif blk.get("group") and pending and vals and match(blk["st"], pending) == "eps":
@@ -414,7 +443,7 @@ class Extractor:
         """3M flows missing -> from YTD: Q1 = 3M, Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = FY - 9M."""
         keys = {k.split("|")[1] for k in self.facts}
         years = {int(re.search(r"(\d{4})", k.split("|")[2]).group(1)) for k in self.facts}
-        flow_keys = [k for k in keys if any(k == kk for st in FLOW for kk, _ in LABELS[st]) or re.fullmatch(r"seg\d+_(rev|gp)|fx_mda", k)]
+        flow_keys = [k for k in keys if any(k == kk for st in FLOW for kk, _ in LABELS[st]) or re.fullmatch(r"seg\d+_(rev|gp)|fx_mda|oth_misc", k)]
         for key in flow_keys:
             if key == "eps":
                 continue
@@ -563,8 +592,8 @@ class Extractor:
             per[p][key] = v["v"]
         checks = [("assets = liabilities + equity", "total_assets", ("total_liab", "total_equity")),
                   ("L&E total", "total_le", ("total_liab", "total_equity")),
-                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "other_income", "fin_inc", "fx_gain", "fire_comp")),
-                  ("cost lines = total expenses", "total_exp", ("cogs", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment")),
+                  ("revenue lines = total revenue", "total_rev", ("rev_sales", "rev_service", "rev_contract", "other_income", "oth_misc", "div_inc_is", "fin_inc", "fx_gain", "fire_comp")),
+                  ("cost lines = total expenses", "total_exp", ("cogs", "cogs_service", "cost_contract", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment", "fv_loss")),
                   ("PBT + tax = NP", "np", ("pbt", "tax")),
                   ("current + non-current assets", "total_assets", ("total_ca", "total_nca")),
                   ("current + non-current liabilities", "total_liab", ("total_cl", "total_ncl"))]
@@ -582,6 +611,8 @@ class Extractor:
                     continue
                 if name.startswith("revenue") and "total_rev" in d and "rev_sales" not in d:
                     continue
+                if name.startswith("revenue") and "other_income" in d:
+                    parts = tuple(x for x in parts if x != "oth_misc")   # UTP: 'อื่นๆ' sits inside the other-income subtotal
                 if name.startswith("revenue") and self.group:
                     parts = tuple(x for x in parts if x != "fin_inc")   # HTECH: finance income sits below operating profit
                 s = sum(d.get(x, 0) for x in parts)
