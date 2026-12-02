@@ -272,6 +272,9 @@ def build_pack(sdir, ticker, root=None):
     fin_p = os.path.join(sdir, "report", "%s_financials.json" % ticker)
     asm_p = os.path.join(sdir, "report", "%s_assumptions.json" % ticker)
     fin, asm = S.load_json(fin_p), S.load_json(asm_p)
+    if fin.get("extractor") == "extract_fs_lake.py":    # DPS = factsheet XD table (owner 2 Dec 2569)
+        import dividends_factsheet
+        dividends_factsheet.apply(fin, asm, os.path.join(sdir, "report"), ticker)
     if fin.get("extractor") != "extract_fs_lake.py":
         raise SystemExit("STOP: %s is not from extract_fs_lake.py - run extract_fs_lake.py %s first (the hospital "
                          "extractors never run for a factory stock)" % (fin_p, ticker))
@@ -492,7 +495,7 @@ def build_pack(sdir, ticker, root=None):
     }
     if not any(L[p].get("dps") for p in fys):
         pack["data_gaps"].append("ไม่มี DPS ใน financials.json — แสดงเงินปันผลจ่ายตามงบกระแสเงินสด / กำไร (ฐานเงินสด) แทน; "
-                                 "DPS ล่าสุดมาจาก market block ของเจ้าของเท่านั้น")
+                                 "DPS ล่าสุดมาจาก market block (รัน dividends_factsheet.py %s เพื่อใช้ตาราง XD ของ SET factsheet)" % ticker)
     return pack
 
 

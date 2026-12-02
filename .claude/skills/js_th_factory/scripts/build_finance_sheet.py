@@ -1854,7 +1854,15 @@ def build_factory(fin, asm, outdir, version, facts, model, quarters, qcols_ttm, 
                       facts, "C", segs, src)
     build_inventory_tab(model, qcols_ttm, facts, sub)
     asub = f"{comp.get('name_th', ticker)} ({ticker}) | " + " / ".join(c.label for c in acols)
-    build_statement_tab(model, "A", "งบรายปี (Annual)", f"งบการเงินรายปี {len(fys)} ปี + งวดสะสมล่าสุด (Annual)", asub, acols, facts, "C", False)
+    dps_rows = None
+    if any("|dps|" in k for k in fin["facts"]):          # factsheet XD table (dividends_factsheet.apply, owner 2 Dec 2569)
+        dps_rows = lambda t: [t.section("เงินปันผล (Dividend) — SET factsheet ตาราง XD"),
+                              t.add_row({"id": "dps", "label": "เงินปันผลต่อหุ้น (DPS, บาท) — ตามรอบผลประกอบการ", "kind": "in",
+                                         "key": "dps", "fmt": "eps", "lvl": 1}, facts, "C"),
+                              t.add_row({"id": "payout", "label": "อัตราการจ่ายปันผล (Payout % ของ EPS)", "kind": "f", "fmt": "pct",
+                                         "lvl": 2, "style": "ratio", "f": "IFERROR([dps]/[eps],\"\")"})]
+    build_statement_tab(model, "A", "งบรายปี (Annual)", f"งบการเงินรายปี {len(fys)} ปี + งวดสะสมล่าสุด (Annual)", asub, acols, facts, "C", False,
+                        extra=dps_rows)
     order = ["COVER", "C", "REV", "INV"]
     if asm.get("project"):
         build_project_tab(model, asm, "วิเคราะห์โครงการ (Sensitivity)")
@@ -1976,6 +1984,9 @@ def main():
     if os.path.isfile(orj):                          # One Report tables (one_report_factory.py, Tier 1) for the GEO tab
         fin["facts"].update(json.load(open(orj, encoding="utf-8"))["facts"])
     asm = json.load(open(a.assumptions, encoding="utf-8"))
+    if is_factory(fin, asm):                          # DPS = SET factsheet XD table (dividends_factsheet.py, owner 2 Dec 2569)
+        import dividends_factsheet
+        dividends_factsheet.apply(fin, asm, os.path.dirname(os.path.abspath(a.financials)))
     xlsx, md, errors, meta, model, calc = build(fin, asm, a.output_dir, a.quarters, a.version)
     print(f"✅ {xlsx}\n✅ {md}")
     cov = model.tabs["COVER"]

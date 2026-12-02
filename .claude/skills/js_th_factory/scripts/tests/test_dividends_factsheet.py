@@ -108,5 +108,27 @@ class Preflight(unittest.TestCase):
         self.assertEqual(P.c13_dividend("RJH", "2026Q2", {}, fin={"extractor": "extract_financials.py"}), [])
 
 
+class Apply(unittest.TestCase):
+    def test_no_file_changes_nothing(self):
+        f, a = fin({}), {"market": {"dps_last_fy": 1.0}}
+        self.assertFalse(D.apply(f, a, tempfile.mkdtemp(), t="TMW", table=TABLE))
+        self.assertEqual(a["market"]["dps_last_fy"], 1.0)
+
+    def test_annual_interim_and_last(self):
+        d = Path(tempfile.mkdtemp())
+        lake = d / "lake"
+        (lake / "references").mkdir(parents=True)
+        (lake / "references" / "2026-10-14_FACTSHEET_set-data.json").write_text(json.dumps(HTECH_FS), encoding="utf-8")
+        D.write("HTECH", lake_tdir=lake, fin=fin({}), out_dir=d, table=TABLE)
+        f, a, msgs = fin({}), {"market": {"dps_last_fy": 0.17}}, []
+        self.assertTrue(D.apply(f, a, d, t="HTECH", table=TABLE, warn=msgs.append))
+        self.assertEqual(f["facts"]["C|dps|FY2025"]["v"], 0.10)       # Jul-Dec 2025 (final of FY2568)
+        self.assertEqual(f["facts"]["C|dps_interim|2026Q2"]["v"], 0.10)  # Jan-Jun 2026 interim
+        self.assertNotIn("C|dps_interim|2025Q4", f["facts"])
+        self.assertNotIn("C|dps|FY2026", f["facts"])                    # FY2569 open: interim only
+        self.assertEqual(a["market"]["dps_last_fy"], 0.10)              # FY2569 not complete yet -> FY2568
+        self.assertTrue(msgs and "factsheet wins" in msgs[0])
+
+
 if __name__ == "__main__":
     unittest.main()

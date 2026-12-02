@@ -154,6 +154,49 @@ def write(t, lake_tdir=None, fin=None, out_dir=None, table=None):
     return p, res
 
 
+def apply(fin, asm, rep_dir, t=None, table=None, warn=print):
+    """Readers' one entry point (workbook, tearsheet, deep-dive pack): put the factsheet DPS into the in-memory data.
+    fin["facts"] gets C|dps|FY<ce> (annual, by operation period) and C|dps_interim|<ce>Q<n> (operations ending
+    before the fiscal year end); asm["market"] dps_last_fy / dps_note = newest COMPLETE fiscal year (a dividend whose
+    operations end on the fiscal year end). Factsheet wins over the assumptions value (warns when they differ).
+    No <T>_dividends.json -> nothing changes (returns False)."""
+    t = (t or fin.get("ticker", "")).upper()
+    p = Path(rep_dir) / ("%s_dividends.json" % t)
+    if not p.is_file():
+        return False
+    res = json.loads(p.read_text(encoding="utf-8"))
+    facts = fin.setdefault("facts", {})
+    fy_tot, done = {}, set()
+    for r in res.get("records", []):
+        if not r.get("fy"):
+            continue
+        be = int(r["fy"][3:])
+        k = "FY%d" % (be - 543)
+        v, s = fy_tot.get(k, (0.0, []))
+        fy_tot[k] = (v + r["dps"], s + ["%.4g XD %s" % (r["dps"], r["xdate"])])
+        fy_end = fiscal.fy_window(t, be, table)[1].isoformat()
+        if r["op_end"] == fy_end:
+            done.add(k)
+        else:
+            _, q, qbe = fiscal.parse_period(r["op_period"])
+            facts["C|dps_interim|%dQ%d" % (qbe - 543, q)] = {"v": r["dps"], "src": "%s; XD %s" % (r["src"], r["xdate"])}
+    for k, (v, s) in fy_tot.items():
+        if k not in done:          # year still open (interim only): no annual DPS yet - interim row carries it
+            continue
+        facts["C|dps|%s" % k] = {"v": round(v, 6), "src": "%s: %s" % (res["factsheet"], " + ".join(s))}
+    if done:
+        last = max(done, key=lambda k: int(k[2:]))
+        mk = asm.setdefault("market", {})
+        new = round(fy_tot[last][0], 6)
+        old = mk.get("dps_last_fy")
+        if old is not None and abs(float(old) - new) > 1e-9:
+            warn("WARNING %s: assumptions dps_last_fy %s -> %s from %s (factsheet wins)" % (t, old, new, res["factsheet"]))
+        mk["dps_last_fy"] = new
+        mk["dps_note"] = "รวมปันผลจากผลประกอบการ %s (SET factsheet %s)" % (
+            fiscal.display(t, fiscal.from_key(last), table), res["factsheet"][:10])
+    return True
+
+
 def main(argv):
     if len(argv) != 2:
         print(__doc__)

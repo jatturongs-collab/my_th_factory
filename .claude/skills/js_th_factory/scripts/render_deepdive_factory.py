@@ -553,7 +553,7 @@ def build_md(p, nar, problems=()):
     table(o, ["รายการ", "ค่า"], [["ราคา (บาท)", n2(m.get("price"))], ["ณ", m.get("as_of") or "-"], ["จำนวนหุ้น (ล้าน)", n2(m.get("shares_mn"))],
                                  ["มูลค่าตลาด (ลบ.)", n2(m.get("mcap"))], ["กำไรปกติ TTM (ลบ.)", n2(m.get("core_np_ttm"))],
                                  ["P/E กำไรปกติ TTM (เท่า)", n2(m.get("pe_core_ttm"))], ["P/BV (เท่า)", n2(m.get("pbv"))],
-                                 ["DPS ปีล่าสุด (บาท, เจ้าของ)", n2(m.get("dps_last_fy"))], ["ปันผลตอบแทน", pc(m.get("div_yield"))],
+                                 ["DPS ปีล่าสุด (บาท, SET factsheet)", n2(m.get("dps_last_fy"))], ["ปันผลตอบแทน", pc(m.get("div_yield"))],
                                  ["EV/EBITDA (เท่า)", n2(m.get("ev_ebitda"))]])
     if m.get("ev_basis"):
         w("<sub>%s</sub>" % R.esc_md(m["ev_basis"]))
