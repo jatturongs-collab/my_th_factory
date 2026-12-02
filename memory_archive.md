@@ -196,3 +196,8 @@
 - **ผลตอน rebuild:** TMW 16 / UTP 22 / HTECH 40 ค่าเปลี่ยน, tie-out 0 ทุกตัว (TOG, TRT ด้วย); พบบั๊กเดิม: preflight ถือ `NOTE TIE` เป็น NOTE ไม่บล็อก → แก้แล้ว
 - **Case:** TRT FY2566 `ขาดทุนจากการด้อยค่าสินทรัพย์อื่น` 6.0 → ฉบับ FY2567 แสดงเป็นขาดทุนจากมูลค่ายุติธรรม 6.196; HTECH Q3-2567 admin 56.985 = admin 43.886 + FX 13.099 ในฉบับ Q3-2568
 
+### L41 — ชุดเอกสาร sector มาจากการเลือกของเจ้าของเท่านั้น; ไฟล์ broker ชื่อเดียวกัน = ฉบับเดียวกัน | status: promoted → `lake_gap.owner_sectors` / `papers_gap` + `lake_adapter.overlay` + `tests/test_lake_gap_l41.py` 2026-12-02
+- **Rule:** `lake_gap.py` อ่านโฟลเดอร์ sector จาก `reports\<T>\<T>_assumptions.json` `sectors` (ไม่เลือก = ไม่มีแถว sector); S0 คัดลอก `references\*_BROKER_*` ใน lake เข้า `work\<T>\paper\`; การจับคู่เอกสารเทียบชื่อไฟล์ก่อนเลข id
+- **Why:** lake_gap ตั้ง `SECTOR = "Hospital"` ตายตัว — TOG ได้บทวิเคราะห์ healthcare 8 ไฟล์ใน ledger; DAOL ไม่มีเลข id ในชื่อจึงจับคู่ไม่ได้และ Mode 1 มองไม่เห็น
+- **How:** แก้ `lake_gap.owner_sectors` / `papers_gap` + `lake_adapter.overlay` (1 ธ.ค. 2569); ยังไม่มีเทสต์ (เสนอเพิ่มตอน retro)
+- **Case:** TOG S0 1 ธ.ค. 2569 `work\TOG\_LAKE_GAP.md` 19 → 1 ข้อ
