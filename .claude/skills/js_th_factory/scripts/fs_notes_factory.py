@@ -374,10 +374,23 @@ class Notes:
                 if abs(sum(gps) - gp[0][6 + col]) > 0.02:
                     self.ex.flags.append("NOTE TIE segments %s:L%d GP %s != total %.3f" % (name, gp[1], gps, gp[0][6 + col]))
                     gps = None
+            # GP judged on its own: a later table may restate segment GP while the statement kept its original cost
+            # lines (RESTATED? - latest period did not tie out) -> the table that ties to the GP now held wins
+            sgp = self.stmt_gp(per)
+            now_gp = bool(gps) and sgp is not None and abs(sum(gps) * sc - sgp) <= 0.02
+            tag_gp = tag if now_gp or "[original vintage]" in tag else tag + " [original vintage]"
             for n in range(3):
                 self.put_geo("seg%d_rev" % (n + 1), per, segs[n] * sc, "%s:L%d %s (ขายและบริการ)" % (name, ri, tag), rank, now)
                 if gps:
-                    self.put_geo("seg%d_gp" % (n + 1), per, gps[n] * sc, "%s:L%d %s" % (name, gp[1], tag), rank, now)
+                    self.put_geo("seg%d_gp" % (n + 1), per, gps[n] * sc, "%s:L%d %s" % (name, gp[1], tag_gp), rank, now_gp)
+
+    def stmt_gp(self, per):
+        """gross profit of sales + services + contracts as now held (None when sales or cost of sales is missing)"""
+        rs, cg = self.f("rev_sales", per), self.f("cogs", per)
+        if rs is None or cg is None:
+            return None
+        return sum(self.f(k, per) or 0.0 for k in ("rev_sales", "rev_service", "rev_contract")) - \
+            sum(abs(self.f(k, per) or 0.0) for k in ("cogs", "cogs_service", "cost_contract"))
 
     def put_geo(self, key, per, v, src, rank, now):
         """TRT geographic rows (L43, notes run after apply_restated): a table that ties to the figure now held wins over

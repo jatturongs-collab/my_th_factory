@@ -178,6 +178,13 @@ class Facts:
                 if fl is None and fc is None:
                     return None, None
                 return -abs(fl or 0.0) + (fc or 0.0), "; ".join(x for x in (sl and "ผลเสียหาย: " + sl, sc and "เงินชดเชย: " + sc) if x)
+            if key == "oth_exp_x":
+                # TRT: other expenses besides FX inside total expenses - asset impairment, FV loss on financial assets,
+                # other (as printed, expense +); FY2566 6.2 moved from impairment to FV loss in the FY2567 comparative
+                vals = [(k, *r(ent, k, per)) for k in ("other_exp", "impair_asset", "fv_loss")]
+                if all(v is None for _, v, _ in vals):
+                    return None, None
+                return sum(v for _, v, _ in vals if v is not None), "; ".join("%s: %s" % (k, s) for k, v, s in vals if v is not None)
             if key in ("fx_exp", "gw_imp"):
                 # inside the statement's total expenses (HTECH): FX loss row, goodwill impairment - as printed (expense +)
                 return r(ent, {"fx_exp": "fx_loss", "gw_imp": "impairment"}[key], per)
@@ -461,7 +468,7 @@ class Tab:
 
 # Rows that may legitimately be empty (no line item in the filing) -> treated as 0 in arithmetic
 OPTIONAL_ROWS = {"fin_inc", "assoc", "one_off", "div_inc", "ecl", "eq_nci", "debt", "lease", "nci", "st_inv", "fin", "other", "elim", "sso",
-                 "fx_unreal", "fire_gl", "fx_exp", "gw_imp"}
+                 "fx_unreal", "fire_gl", "fx_exp", "gw_imp", "oth_exp"}
 
 # =============================================================================
 # Row specifications
@@ -625,6 +632,8 @@ FACTORY_AFTER = {
 
 
 MULTI_AFTER = {   # TRT (owner 2 Dec 2569): each revenue line on its own row, gross profit and GPM per line
+    "oth_inc": [{"id": "oth_exp", "label": "ค่าใช้จ่ายอื่น: ด้อยค่าสินทรัพย์ / ขาดทุนมูลค่ายุติธรรม / อื่นๆ (ก่อนภาษี; หักใน EBIT)",
+                 "kind": "in", "key": "oth_exp_x", "lvl": 1}],
     "rev_hosp_pp": [{"id": "rev_svc", "label": "รายได้จากการให้บริการ (Service Revenue)", "kind": "in", "key": "rev_service", "lvl": 0},
                  {"id": "rev_con", "label": "รายได้ตามสัญญาก่อสร้าง (Construction Contract Revenue)", "kind": "in", "key": "rev_contract", "lvl": 0},
                  {"id": "rev_ops", "label": "รายได้จากการดำเนินงานรวม (ขาย + บริการ + สัญญาก่อสร้าง)", "kind": "f", "style": "sub",
@@ -644,7 +653,7 @@ MULTI_LABELS = {"rev_hosp": "รายได้จากการขาย (Sale
                 "gpm": "อัตรากำไรขั้นต้น ขาย (GPM % Sales)", "sg_pct": "% ค่าใช้จ่ายในการขายต่อรายได้จากการดำเนินงานรวม",
                 "sa_pct": "% ค่าใช้จ่ายในการบริหารต่อรายได้จากการดำเนินงานรวม", "sga_pct": "% SG&A ต่อรายได้จากการดำเนินงานรวม"}
 MULTI_FORMULA = {"total_rev": "[rev_hosp]+N([rev_svc])+N([rev_con])+[div_inc]+[oth_inc]",
-                 "ebit": "[total_rev]-[cogs]-N([cogs_svc])-N([cost_con])-[sga]+N([fire_gl])-N([fx_exp])-N([gw_imp])"}
+                 "ebit": "[total_rev]-[cogs]-N([cogs_svc])-N([cost_con])-[sga]+N([fire_gl])-N([fx_exp])-N([gw_imp])-N([oth_exp])"}
 MULTI_OPS_BASE = {"sg_pct", "sa_pct", "sga_pct", "dso"}    # ratios over all operating revenue, not sales only
 
 
@@ -831,13 +840,18 @@ def build_segment_tab(model, key, name, title, cols, facts, link_tab, seg_names,
     segs = sorted(seg_names, key=lambda s: int(s[3:])) or ["seg1"]
     g = lambda rid, lab: {"id": f"{rid}_py", "label": lab, "kind": "f", "fmt": "pct", "lvl": 2, "style": "growth",
                           "f": f"IFERROR([{rid}]/[{rid}@py]-1,\"\")", "ttm": "none"}
+    # TRT: the geographic table totals sales + services + contracts ('รายได้จากการขายและบริการ') -> compare with those
+    ops = "rev_ops" in model.tabs[link_tab].rowmap
+    rep_rev, rep_gp = ("rev_ops", "gp_all") if ops else ("rev_hosp", "gp")
+    rep_lab = ("รายได้จากการดำเนินงานรวม ขาย + บริการ + สัญญาก่อสร้าง", "กำไรขั้นต้นรวม ขาย + บริการ + สัญญาก่อสร้าง") if ops \
+        else ("รายได้จากการขาย", "กำไรขั้นต้น (รายได้จากการขาย − ต้นทุนขาย)")
     rows = [("section", "รายได้ตามส่วนงาน (Revenue by Segment) — หมายเหตุ 'ข้อมูลทางการเงินจำแนกตามส่วนงาน'")]
     for s in segs:
         nm = seg_names.get(s, s).replace("ส่วนงานผลิตและจำหน่าย", "")
         rows += [{"id": f"{s}_rev", "label": f"รายได้ {nm}", "kind": "in", "key": f"{s}_rev", "lvl": 1}, g(f"{s}_rev", "% เติบโต YoY")]
     rows += [{"id": "seg_rev", "label": "รวมรายได้ตามส่วนงาน", "kind": "f", "style": "sub", "guard": f"{segs[0]}_rev",
               "f": "+".join(f"[{s}_rev]" for s in segs)},
-             {"id": "rep", "label": "งบฯ: รายได้จากการขาย (Reported)", "kind": "link", "f": f"[{link_tab}:rev_hosp]", "lvl": 1},
+             {"id": "rep", "label": f"งบฯ: {rep_lab[0]} (Reported)", "kind": "link", "f": f"[{link_tab}:{rep_rev}]", "lvl": 1},
              {"id": "chk", "label": "ตรวจสอบ ส่วนงาน − Reported (±1 ล้านบาท)", "kind": "f", "fmt": "check", "style": "check",
               "f": f"IF(OR([{segs[0]}_rev]=\"\",[rep]=\"\"),\"n/a\",ROUND([seg_rev]-[rep],2))"},
              ("section", "กำไรขั้นต้นตามส่วนงาน (Segment Gross Profit) และอัตรากำไรขั้นต้น")]
@@ -848,7 +862,7 @@ def build_segment_tab(model, key, name, title, cols, facts, link_tab, seg_names,
                   "f": f"IFERROR([{s}_gp]/[{s}_rev],\"\")"}]
     rows += [{"id": "seg_gp", "label": "รวมกำไรขั้นต้นตามส่วนงาน", "kind": "f", "style": "sub", "guard": f"{segs[0]}_gp",
               "f": "+".join(f"[{s}_gp]" for s in segs)},
-             {"id": "rep_gp", "label": "งบฯ: กำไรขั้นต้น (รายได้จากการขาย − ต้นทุนขาย)", "kind": "link", "f": f"[{link_tab}:gp]", "lvl": 1},
+             {"id": "rep_gp", "label": f"งบฯ: {rep_lab[1]}", "kind": "link", "f": f"[{link_tab}:{rep_gp}]", "lvl": 1},
              {"id": "chk_gp", "label": "ตรวจสอบ GP ส่วนงาน − งบ (±1 ล้านบาท)", "kind": "f", "fmt": "check", "style": "check",
               "f": f"IF(OR([{segs[0]}_gp]=\"\",[rep_gp]=\"\"),\"n/a\",ROUND([seg_gp]-[rep_gp],2))"},
              ("section", "สัดส่วนรายได้ (Segment Mix % of Sales)")]
