@@ -10,3 +10,7 @@ __pycache__/
 *.tmp
 ~$*
 .pytest_cache/
+
+# ThaiVI member digests: local only (owner 3 Dec 2569)
+doc/playbook-qa/*_DIGEST_thaivi_members.md
+doc/playbook-qa/*_ThaiVI_Synthesis.md
