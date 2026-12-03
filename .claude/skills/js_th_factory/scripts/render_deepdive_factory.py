@@ -438,6 +438,8 @@ def build_md(p, nar, problems=()):
     pe = nar.get("profit_engine") or {}
     pe = pe if isinstance(pe, dict) else {"notes": pe}
     w("")
+    w(TS.MARK % "summary")                       # P&L / margins incl. GPM by segment / balance (owner 3 Dec 2569)
+    w("")
     w(TS.MARK % "seg")
     w("\n### แนวโน้มที่ผ่านมา")
     bullets(o, pe.get("notes"), "ยังไม่มีบทวิเคราะห์")
@@ -599,7 +601,8 @@ def stem(p):
     return "%s_DeepDive_Report_%d" % (p["ticker"], int(last[-4:]) + 543)
 
 
-TS_MD = {"seg": "*(กราฟ REVENUE BY SEGMENT และ GP% BY SEGMENT 16 ไตรมาสจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+TS_MD = {"summary": "*(ตารางสรุปผลประกอบการ มาร์จิ้น (รวม %GPM แยกส่วนงาน) และรายการงบดุลจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "seg": "*(กราฟ REVENUE BY SEGMENT และ GP% BY SEGMENT 16 ไตรมาสจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "inv": "*(กราฟ INVENTORY vs ลูกหนี้การค้า / DIO จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "annual": "*(กราฟรายปี 3 ปีบัญชีและปันผลจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*"}
 
@@ -617,7 +620,7 @@ def tearsheet_blocks(p):
         flag = "<p><b>[FLAG: TEARSHEET]</b> %s</p>" % R.esc_md(str(e))
         return {k: flag for k in TS_MD}, None, None
     pt = ts["parts"]
-    return ({"seg": '<div class="g">%s%s</div>' % (pt["seg_rev"], pt["seg_gp"]), "inv": '<div class="g">%s</div>' % pt["inv"],
+    return ({"summary": pt["summary"], "seg": '<div class="g">%s%s</div>' % (pt["seg_rev"], pt["seg_gp"]), "inv": '<div class="g">%s</div>' % pt["inv"],
              "annual": '<div class="g two">%s%s</div>' % (pt["annual"], pt["div"])}, ts["css"], ts)
 
 

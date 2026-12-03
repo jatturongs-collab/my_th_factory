@@ -134,6 +134,10 @@ class Data:
         if item == "core_op":                    # GP − SG&A: also leaves out other income (FX, one-off gains)
             (g, sg), (s, ss) = self.line("gp", per, gap), self.line("sga", per, gap)
             return (None if g is None or s is None else g - s), "gp − sga: %s; %s" % (sg, ss)
+        if item.startswith("seggpm:"):          # segment GP% (owner 3 Dec 2569, TRT domestic vs export)
+            sk = item.split(":", 1)[1]
+            (g, sg), (r, sr) = self.get(sk + "_gp", per, None, gap=False), self.get(sk + "_rev", per, None, gap=False)
+            return ratio(g, r), "%s_gp / %s_rev: %s; %s" % (sk, sk, sg, sr)
         base = {"gpm": "gp", "sga_pct": "sga", "opm": "op", "npm": "np", "ebit_m": "ebit", "core_op_m": "core_op"}[item]
         (n, sn), (r, sr) = self.line(base, per, gap), self.line("rev", per, gap)
         return ratio(n, r), "%s / rev_sales: %s; %s" % (base, sn, sr)
@@ -525,6 +529,9 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
         vals = [D.line(item, k) for k in (cur, py, ytd, ytd_py)]
         t1.append((lab, vals, chg(vals[0][0], vals[1][0]), chg(vals[2][0], vals[3][0])))
     m_rows = [("gpm", "%GPM"), ("sga_pct", "%SG&A"), ("opm", "%OPM"), ("npm", "%NPM"), ("tax_rate", "Tax rate (ETR)")]
+    seg_m = [("seggpm:" + sk, "%GPM " + re.sub(r"^ส่วนงาน(ผลิตและจำหน่าย)?", "", nm).strip())
+             for sk, nm in sorted((fin.get("segments") or {}).items()) if "ตัดบัญชี" not in nm]
+    m_rows = m_rows[:1] + seg_m + m_rows[1:]
     t2 = [(lab, [D.line(item, k) for k in (cur, py, fy_prev)]) for item, lab in m_rows]
     t3 = []
     for key, lab in BALANCE_ROWS:

@@ -86,5 +86,14 @@ class TMW(unittest.TestCase):
             self.assertGreater(i, meta["parts"]["div"].index("FY2567"))     # DPS drawn after the FY2567 tick, on FY2568
 
 
+
+class SegmentGpm(unittest.TestCase):
+    """margin table row per segment (owner 3 Dec 2569, TRT domestic vs export)"""
+    def test_segment_gpm(self):
+        D = TS.Data({"facts": {"C|seg2_gp|2026Q3": {"v": 108.73, "src": "n"}, "C|seg2_rev|2026Q3": {"v": 437.63, "src": "n"}}}, "TRT")
+        self.assertAlmostEqual(D.line("seggpm:seg2", "2026Q3")[0], 0.24845, places=4)
+        self.assertIsNone(D.line("seggpm:seg1", "2026Q3")[0])
+        self.assertEqual(D.gaps, {})
+
 if __name__ == "__main__":
     unittest.main()
