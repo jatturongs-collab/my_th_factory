@@ -60,7 +60,7 @@ GROUP_NATURE = [("exp_chg_inv", r"การเปลี่ยนแปลงใ�
                 ("exp_amort", r"ค่าตัดจำหน่าย|(?i:amortisation)"),
                 ("exp_utilities", r"ค่าสาธารณูปโภค|(?i:utilit)"),
                 ("exp_staff", r"ค่าใช้จ่าย(เกี่ยวกับ)?(ผลประโยชน์)?พนักงาน|เงินเดือนและค่าแรง|(?i:staff costs?|salaries and wages)"),
-                ("exp_mgmt", r"ค่าตอบแทนผู้บริหาร|(?i:management remunerations?)"),
+                ("exp_mgmt", r"ค่าตอบแทน(กรรมการและ)?ผู้บริหาร|(?i:management remunerations?)"),
                 ("exp_other", r"ค่าใช้จ่ายอื่น\s*$|(?i:others?\s*$)"),
                 ("exp_nature_total", r"^รวม\s*$|(?i:^total\s*$)")]
 BOI_ROWS = [("dom", r"รายได้จากการขาย\s*ในประเทศ|รายได้ในประเทศ"), ("exp", r"รายได้จากการส่งออก|รายได้ต่างประเทศ"),
@@ -100,11 +100,18 @@ def find(lines, rx, group=False):
 GEO_HDR = re.compile(r"^\|\s*\|\s*ในประเทศ\s*\|\s*\|\s*ต่างประเทศ\s*\|\s*\|\s*รายการตัดบัญชี\s*\|\s*\|\s*รวม\s*\|")
 
 
+BARE_UNIT_RX = re.compile(r"^\|\s*\|\s*(ล้านบาท|พันบาท|บาท)\s*\|[\s|]*$")   # TRT: '|  | บาท |  | ...' without 'หน่วย'
+
+
 def unit_in(lines, s, e, default=None):
     for ln in lines[s:e]:
         m = X.UNIT_RX.search(ln)
         if m:
             return X.UNIT_SCALE[m.group(2).lower()]
+    for ln in lines[s:e]:
+        m = BARE_UNIT_RX.match(ln)
+        if m:
+            return X.UNIT_SCALE[m.group(1)]
     return default
 
 
@@ -200,20 +207,24 @@ class Notes:
         kept only when the rows add up to the note's own total and the total = statement total expenses"""
         for t, s, e in find(lines, r"ค่าใช้จ่าย(จำแนก)?ตาม(ลักษณะ|ธรรมชาติ)|(?i:expenses by nature)", True):
             sc = unit_in(lines, s, e)
-            got = {}
+            got, head = {}, None
             for i in range(s, e):
                 cells = X.row_cells(lines[i])
                 lab = label(cells, True).strip() if cells else ""
                 v = nums(cells) if lab else []
                 if len(v) != 4:
+                    head = lab if lab and not v else None    # TRT: a label wrapped over two rows, numbers on the second
                     continue
                 key = next((k for k, rx in GROUP_NATURE if re.search(rx, lab)), None)
+                if key is None and head:
+                    key = next((k for k, rx in GROUP_NATURE if re.search(rx, head + " " + lab)), None)
+                head = None
                 if key is None:
                     self.ex.flags.append("NOTE nature unmapped %s:L%d %s" % (name, i + 1, lab))
                     continue
                 got.setdefault(key, (v[:2], i + 1))
             tot = got.pop("exp_nature_total", None)
-            if sc is not None and tot is None and got and re.search(r"ที่สำคัญ|(?i:significant expenses)",
+            if sc is not None and tot is None and got and re.search(r"ที่สำคัญ|ค่าใช้จ่ายสำคัญ|(?i:significant expenses)",
                                                                        t + " " + " ".join(lines[max(0, s - 3):s + 6])):
                 # TOG: 'significant expenses' only, no total row - listed as printed, no tie (same rule as TMW)
                 self.ex.flags.append("NOTE nature %s: significant items only, no total - listed, not tied" % name)

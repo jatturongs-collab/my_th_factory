@@ -59,6 +59,11 @@ def assign(t, recs, table=None):
         r["op_period"] = "Q%d-%d" % (q, be) if q else None
         r["fy"] = "FY-%d" % be if be else None
         r["pay_period"] = fiscal.period_of(t, r["pay"], table) if r["pay"] else None
+        # TRT (3 Dec 2569): final dividends carry no paymentDate in the factsheet (FY-2568 0.14 XD 8 May 2569, paid
+        # 28 May per note 21) -> the XD quarter, flagged in 'how'; a pay date in the next quarter still shows a mismatch
+        r["pay_from_xd"] = not r["pay"] and r["xdate"] is not None
+        if r["pay_from_xd"]:
+            r["pay_period"] = fiscal.period_of(t, r["xdate"], table)
     return recs
 
 
@@ -124,7 +129,8 @@ def cross_check(recs, fin, data, t=None, table=None):
                     break
                 assumed |= asm_
                 exp += r["dps"] * n / 1e6
-                parts.append("%.4g x %.0f (%s)" % (r["dps"], n, ssrc))
+                parts.append("%.4g x %.0f (%s)%s" % (r["dps"], n, ssrc,
+                                                     " [no pay date: XD %s quarter]" % r["xdate"] if r.get("pay_from_xd") else ""))
             cand = {"pay_period": per, "ytd_key": k, "expected": None if exp is None else round(exp, 3),
                     "cash": cash, "cash_src": csrc, "how": " + ".join(parts), "shares_assumed": assumed}
             if exp is None:

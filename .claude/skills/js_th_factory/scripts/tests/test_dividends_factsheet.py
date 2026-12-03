@@ -71,6 +71,18 @@ class CashCheck(unittest.TestCase):
         row = [c for c in D.cross_check(r, f, TMW_FS["data"]) if c["pay_period"] == "Q2-2569"][0]
         self.assertEqual(row["status"], "DIV MISMATCH")
 
+    def test_final_without_pay_date_counts_in_xd_quarter(self):
+        # TRT: FY-2568 final 0.14 has no paymentDate (XD 8 May 2569, paid 28 May per note 21) + interim 0.15 paid Jun
+        fin_ = xd("2026-05-08", "2026-05-28", 0.14, "2025-01-01", "2025-12-31")
+        fin_["paymentDate"] = None
+        data = {"info": {"listedShare": 308008272},
+                "corporate_action_historical": [fin_, xd("2026-05-22", "2026-06-10", 0.15, "2026-01-01", "2026-03-31")]}
+        r = D.assign("TRT", D.records(data), TABLE)
+        self.assertEqual([x["pay_period"] for x in r], ["Q2-2569", "Q2-2569"])
+        row = D.cross_check(r, fin({"C|div_paid|6M2026": -89.322399}), data)[0]
+        self.assertTrue(row["status"].startswith("OK"), row)
+        self.assertIn("no pay date: XD 2026-05-08", row["how"])
+
     def test_no_cash_figure_is_not_ok(self):
         r = D.assign("TMW", D.records(TMW_FS["data"]), TABLE)
         row = [c for c in D.cross_check(r, fin({}), TMW_FS["data"]) if c["pay_period"] == "Q2-2569"][0]

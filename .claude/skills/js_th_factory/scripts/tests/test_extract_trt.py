@@ -96,8 +96,33 @@ class RealFiles(unittest.TestCase):
         self.assertAlmostEqual(self.f["C|impair_asset|9M2022"]["v"], 0.6, places=3)
         self.assertAlmostEqual(self.f["C|impair_asset|FY2020"]["v"], 12.560, places=3)
 
+    def test_inventory_and_nature_bare_unit_row(self):
+        # 2025-12-31_FS_FY-2568_notes.txt: unit row '|  | บาท |' (no 'หน่วย'); nature heading 'ค่าใช้จ่ายสำคัญ ๆ', no total
+        g = lambda k: round(self.f["C|%s|FY2025" % k]["v"], 2)
+        self.assertEqual(g("inv_total"), 1315.04)                       # = BS inventory
+        self.assertEqual([g("inv_fg"), g("inv_wip"), g("inv_rm")], [179.96, 445.82, 647.55])
+        self.assertEqual([g("exp_rm"), g("exp_staff"), g("exp_da")], [1257.50, 381.74, 68.15])
+        self.assertEqual(g("exp_chg_inv"), -135.31)                     # label wrapped over two rows
+        self.assertEqual(g("exp_mgmt"), 24.45)                          # 'ค่าตอบแทนกรรมการและผู้บริหาร'
+
     def test_q4_other_income_derived(self):
         self.assertAlmostEqual(self.f["C|oth_misc|2025Q4"]["v"], 12.962 - 10.003, places=2)
+
+
+TRT_WORK = Path(r"D:\.AI\my_project\my_th_factory\work\TRT")
+
+
+@unittest.skipUnless((TRT_WORK / "report" / "TRT_financials.json").is_file(), "TRT work folder not built")
+class DigestOperatingRevenue(unittest.TestCase):
+    def test_digest_uses_all_operating_lines(self):
+        # S2 digest: rev = sales + service + contract, so GP ties to the segment note and EBIT to op_profit (FY2568 202.06)
+        import deepdive_factory as DF
+        p = DF.build_pack(str(TRT_WORK), "TRT")
+        L = p["lines"]["FY2025"]
+        self.assertAlmostEqual(L["rev"], 1883.726 + 165.503, places=2)
+        self.assertAlmostEqual(L["gp"], 484.81, places=1)
+        self.assertAlmostEqual(L["ebit"], 202.061, places=2)
+        self.assertTrue(all(c["ok"] for c in p["checks"]), [c for c in p["checks"] if not c["ok"]])
 
 
 if __name__ == "__main__":

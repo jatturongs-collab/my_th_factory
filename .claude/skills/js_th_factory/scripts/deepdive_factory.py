@@ -267,6 +267,26 @@ def candidate_files(sdir):
     return [f for f in files if not f.endswith("_archive.md")]
 
 
+class OpsF:
+    """TRT (sales + service + construction contract): the digest's 'rev' / 'cogs' / 'gp' = all operating lines, so GP ties to
+    the segment note and EBIT to the statement's operating profit (FY2568 202.06). The workbook keeps its own rows."""
+    REV, COST = ("rev_sales", "rev_service", "rev_contract"), ("cogs", "cogs_service", "cost_contract")
+
+    def __init__(self, fx):
+        self.fx, self.facts, self.src = fx, fx.facts, fx.src
+
+    def get(self, key, per, ent="C"):
+        if key not in ("rev_hosp", "cogs"):
+            return self.fx.get(key, per, ent)
+        keys = self.REV if key == "rev_hosp" else self.COST
+        got = [(k, self.facts.raw(ent, k, per)) for k in keys]
+        if got[0][1][0] is None:
+            return None
+        v = sum(abs(x) if key == "cogs" else x for _, (x, _) in got if x is not None)
+        self.src["%s|%s" % (key, per)] = " + ".join("%s: %s" % (k, s) for k, (x, s) in got if x)
+        return v
+
+
 def build_pack(sdir, ticker, root=None):
     import deepdive as D
     fin_p = os.path.join(sdir, "report", "%s_financials.json" % ticker)
@@ -279,6 +299,10 @@ def build_pack(sdir, ticker, root=None):
         raise SystemExit("STOP: %s is not from extract_fs_lake.py - run extract_fs_lake.py %s first (the hospital "
                          "extractors never run for a factory stock)" % (fin_p, ticker))
     fx = S.F(fin, asm)
+    ops = bool(getattr(fx.facts, "multi_rev", False))
+    if ops:
+        fx = OpsF(fx)
+    rev_lab = "รายได้จากการดำเนินงาน (ขาย + บริการ + สัญญาก่อสร้าง)" if ops else "รายได้จากการขาย"
     g = fx.get
     years = sorted(y for y in fin.get("years", []) if g("rev_hosp", "FY%d" % y) is not None)[-6:]
     if not years:
@@ -408,7 +432,7 @@ def build_pack(sdir, ticker, root=None):
         for k in ("rev", "gp", "sga", "np_owners", "core_np", "da", "capex", "recv", "cash_total", "cfo", "inv_total"):
             c = S.pct(L[p1].get(k), L[p0].get(k))
             if c is not None and abs(c) > 0.15 and abs((L[p1].get(k) or 0) - (L[p0].get(k) or 0)) >= 5:
-                lab = dict(LINES_FY).get(k) or dict(S.LINE_DEFS).get(k, k if k != "inv_total" else "สินค้าคงเหลือ")
+                lab = (rev_lab if k == "rev" else dict(LINES_FY).get(k)) or dict(S.LINE_DEFS).get(k, k if k != "inv_total" else "สินค้าคงเหลือ")
                 flags.append({"id": "fy_%s" % k, "change": c, "text": "%s %s %+.1f%% (%s → %s ลบ.)" % (
                     lab, label(ticker, p1), c * 100, "{:,.2f}".format(L[p0][k]), "{:,.2f}".format(L[p1][k]))})
         for r in nature:
@@ -433,7 +457,7 @@ def build_pack(sdir, ticker, root=None):
         sv = [r["rev"].get(per) for r in seg_rows]
         if seg_rows and all(v is not None for v in sv) and L[per].get("rev") is not None:
             d = sum(sv) - L[per]["rev"]
-            checks.append({"label": "รายได้ส่วนงาน = รายได้จากการขาย ±1 ลบ. (%s)" % short(per), "ok": abs(d) <= 1, "detail": "%.2f" % d})
+            checks.append({"label": "รายได้ส่วนงาน = %s ±1 ลบ. (%s)" % (rev_lab, short(per)), "ok": abs(d) <= 1, "detail": "%.2f" % d})
     for per in fys:
         it, bs = g("inv_total", per), g("inventory", per)
         if it is not None and bs is not None:
