@@ -457,7 +457,7 @@ def ser(D, item, pers, name, kind, color, **kw):
             vals.append(None)
             srcs.append(None)
             continue
-        v, s = D.line(item, p) if item in LINE_ITEMS else D.get(item, p, gl)
+        v, s = D.line(item, p) if item in LINE_ITEMS or item.startswith("seggpm:") else D.get(item, p, gl)
         vals.append(v)
         srcs.append(s)
     return dict(name=name, kind=kind, vals=vals, srcs=srcs, color=color, **kw)
@@ -505,6 +505,8 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     fdir = leading_htech.folder(ticker).parent.parent / "filings"
     if fdir.is_dir():
         notes_extra.apply(fin, fdir)
+    import backlog                                     # order backlog by quarter-end, Tier 2 (owner 3 Dec 2569)
+    backlog.apply(fin, rdir, ticker)
     if assumptions is None:
         ap = rdir / ("%s_assumptions.json" % ticker)
         assumptions = json.loads(ap.read_text(encoding="utf-8")) if ap.is_file() else {}
@@ -566,6 +568,13 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     s4a = [ser(D, "gpm", q16, "%GPM", "line", GREEN, fmt=f_pct, labels=True),
            ser(D, "sga_pct", q16, "%SG&A", "line", ORANGE, fmt=f_pct),
            ser(D, "npm", q16, "%NPM", "line", NAVY, fmt=f_pct)]
+    # own chart: %GPM total vs each segment, 16 quarters (owner 3 Dec 2569, TRT domestic vs export)
+    s4s = [ser(D, "gpm", q16, "%GPM รวม", "line", GREEN, fmt=f_pct, labels=True)]
+    seg_cols = [LBLUE, ORANGE, GREY]
+    for j, (sk, nm) in enumerate(sorted((fin.get("segments") or {}).items())):
+        if "ตัดบัญชี" not in nm:
+            s4s.append(ser(D, "seggpm:" + sk, q16, "%GPM " + re.sub(r"^ส่วนงาน(ผลิตและจำหน่าย)?", "", nm).strip(),
+                           "line", seg_cols[j % len(seg_cols)], fmt=f_pct, labels=True))
     s4b = [ser(D, "op", q16, "Operating profit", "bar", ORANGE), ser(D, "opm", q16, "%OPM", "line", HEADER, axis="r", fmt=f_pct)]
     s4c = [ser(D, "fin", q16, "Finance cost", "bar", GREY, fmt=lambda v: f_amt(v, 1)),
            ser(D, "tax_rate", q16, "Tax rate (ETR)", "line", RED, axis="r", fmt=f_pct)]
@@ -769,6 +778,8 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
         body.append(panel(title, chart(qcats, ss, label_size=7, cat_tips=[c.replace("\n", " ") for c in qcats])))
     body.append('</div><div class="sec">อัตรากำไรและประสิทธิภาพ</div><div class="g">')
     body.append(panel("%GPM / %SG&A / %NPM", C(s4a, q16, xq, w=752, lfmt=lambda v: f_pct(v, 0)), span=2))
+    if len(s4s) > 2:                                 # at least two operating segments
+        body.append(panel("%GPM รวม vs แยกส่วนงาน", C(s4s, q16, xq, w=752, lfmt=lambda v: f_pct(v, 0)), span=2))
     body.append(panel("OPERATING PROFIT / %OPM", C(s4b, q16, xq, w=752), span=2))
     body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: %s</div><div class="g">'
                 % ("ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้" if not no_seg else "สินค้าคงเหลือ/ลูกหนี้ (ส่วนงานเดียว)"))
