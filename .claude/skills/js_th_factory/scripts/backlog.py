@@ -184,6 +184,18 @@ def delivery(tdir):
     return {"deck": p.name[:10], "as_of": last, "years": out, "src": p.name} if out else None
 
 
+def latest_quarter(ticker, rdir):
+    """'Q3-2569' = fiscal quarter of the newest backlog date in <T>_backlog.json, or None"""
+    p = Path(rdir) / ("%s_backlog.json" % ticker)
+    if not p.is_file():
+        return None
+    ds = [d for d in json.loads(p.read_text(encoding="utf-8")) if fiscal.is_period_end(ticker, date.fromisoformat(d))]
+    if not ds:
+        return None
+    q, be = fiscal.quarter_of(ticker, date.fromisoformat(max(ds)))
+    return "Q%d-%d" % (q, be)
+
+
 def report_lines(ticker, rdir, tdir=None, n=5):
     """md lines for the quarterly §7 / deep-dive §1 (Tier 2): last n quarter-ends with QoQ, export share, delivery plan.
     None when the stock has no <T>_backlog.json (only TRT, owner 3 Dec 2569)."""
@@ -212,7 +224,8 @@ def report_lines(ticker, rdir, tdir=None, n=5):
     if dl:
         L += ["", "แผนส่งมอบ backlog ณ %s (deck %s, `%s`): %s ล้านบาท" % (
             dl["as_of"], dl["deck"], dl["src"], " / ".join("%s %s" % (k, f(x)) for k, x in dl["years"].items()))]
-    L += ["", "ตารางเต็ม: `work/%s/report/%s_backlog.md`" % (ticker, ticker)]
+    if n < len(ks):
+        L += ["", "ตารางเต็ม: `work/%s/report/%s_backlog.md`" % (ticker, ticker)]
     return L
 
 

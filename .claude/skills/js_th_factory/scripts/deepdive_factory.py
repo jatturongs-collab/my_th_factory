@@ -521,7 +521,7 @@ def build_pack(sdir, ticker, root=None):
         pack["data_gaps"].append("ไม่มี DPS ใน financials.json — แสดงเงินปันผลจ่ายตามงบกระแสเงินสด / กำไร (ฐานเงินสด) แทน; "
                                  "DPS ล่าสุดมาจาก market block (รัน dividends_factsheet.py %s เพื่อใช้ตาราง XD ของ SET factsheet)" % ticker)
     import backlog as BL, leading_htech as LH          # order backlog, Tier 2 (TRT only - owner 3 Dec 2569)
-    pack["backlog"] = BL.report_lines(ticker, os.path.join(sdir, "report"), LH.folder(ticker).parent.parent / "transcripts")
+    pack["backlog"] = BL.report_lines(ticker, os.path.join(sdir, "report"), LH.folder(ticker).parent.parent / "transcripts", n=99)
     return pack
 
 

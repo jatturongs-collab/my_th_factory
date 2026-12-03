@@ -612,7 +612,7 @@ def stem(p):
 TS_MD = {"summary": "*(ตารางสรุปผลประกอบการ มาร์จิ้น (รวม %GPM แยกส่วนงาน) และรายการงบดุลจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "seg": "*(กราฟ REVENUE BY SEGMENT และ GP% BY SEGMENT 16 ไตรมาสจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "inv": "*(กราฟ INVENTORY vs ลูกหนี้การค้า / DIO จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
-         "backlog": "*(กราฟ BACKLOG 16 ไตรมาส + ครอบคลุมกี่เดือน จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "backlog": "*(กราฟ BACKLOG 16 ไตรมาสถึงไตรมาสล่าสุด + ครอบคลุมกี่เดือน จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "annual": "*(กราฟรายปี 3 ปีบัญชีและปันผลจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*"}
 
 
@@ -628,7 +628,14 @@ def tearsheet_blocks(p):
     except TS.Stop as e:
         flag = "<p><b>[FLAG: TEARSHEET]</b> %s</p>" % R.esc_md(str(e))
         return {k: flag for k in TS_MD}, None, None
-    pt = ts["parts"]
+    pt = dict(ts["parts"])
+    import backlog as BL                          # backlog chart runs to the newest deck's quarter, not the FY end (owner 3 Dec 2569)
+    bq = BL.latest_quarter(p["ticker"], os.path.join(p["stock_dir"], "report"))
+    if bq and bq != ts["quarter"]:
+        try:
+            pt["backlog"] = TS.for_stock(p["stock_dir"], p["ticker"], bq)["parts"].get("backlog", "")
+        except TS.Stop as e:
+            pt["backlog"] = "<p><b>[FLAG: TEARSHEET %s]</b> %s</p>" % (bq, R.esc_md(str(e)))
     return ({"summary": pt["summary"], "seg": '<div class="g">%s%s</div>' % (pt["seg_rev"], pt["seg_gp"]), "inv": '<div class="g">%s</div>' % pt["inv"], "backlog": '<div class="g">%s</div>' % pt["backlog"] if pt.get("backlog") else "",
              "annual": '<div class="g two">%s%s</div>' % (pt["annual"], pt["div"])}, ts["css"], ts)
 
