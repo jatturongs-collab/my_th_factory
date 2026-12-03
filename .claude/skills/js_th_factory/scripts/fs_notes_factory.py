@@ -123,6 +123,27 @@ class Notes:
         v = self.ex.facts.get("C|%s|%s" % (key, per))
         return None if v is None else v["v"]
 
+    def rev_totals(self, per):
+        """revenue figures a geographic segment table may total to (TRT): sales + services + construction
+        contracts, as now held and as originally filed when L43 replaced it with a restated figure
+        (a note of the original filing totals to the original statement)"""
+        def both(key):
+            v = self.ex.facts.get("C|%s|%s" % (key, per))
+            if v is None:
+                return []
+            m = re.search(r"\[restated; original (-?[\d.]+) ", v["src"])
+            return [v["v"]] + ([float(m.group(1))] if m else [])
+        sales = both("rev_sales")
+        if not sales:
+            return {}
+        out = {}                                           # total -> True when it is the figure now held
+        others = [both(k) or [0.0] for k in ("rev_service", "rev_contract")]
+        for i in range(max(len(sales), *(len(o) for o in others))):
+            pick = lambda xs: xs[min(i, len(xs) - 1)]
+            t = round(pick(sales) + sum(pick(o) for o in others), 6)
+            out[t] = out.get(t, False) or i == 0
+        return out
+
     def put(self, key, per, v, src, rank):
         self.ex.put("C|%s|%s" % (key, per), v, src, rank)
 
@@ -331,18 +352,22 @@ class Notes:
             return
         self.segment_names = {1: "ในประเทศ", 2: "ต่างประเทศ", 3: "รายการตัดบัญชีระหว่างส่วนงาน"}
         (rv, ri), gp = rows["rev"], rows.get("gp")
-        tot = lambda p: sum(self.f(k, p) or 0.0 for k in ("rev_sales", "rev_service", "rev_contract"))             if self.f("rev_sales", p) is not None else None
         for col, rank in ((0, 0), (1, 1)):
             segs, cons = [rv[2 * n + col] for n in range(3)], rv[6 + col]
             if abs(sum(segs) - cons) > 0.02:
                 self.ex.flags.append("NOTE TIE segments %s:L%d %s != total %.3f" % (name, ri, segs, cons))
                 continue
-            hit = [p for p in candidates if tot(p) is not None and abs(cons * sc - tot(p)) <= 0.011]
+            # L43: a note of the original filing totals to the original statement, not the restated figure
+            near = {p: [now for t, now in self.rev_totals(p).items() if abs(cons * sc - t) <= 0.011] for p in candidates}
+            hit = [p for p, m in near.items() if m]
             if len(hit) != 1:
                 self.ex.flags.append("NOTE segments %s:L%d total %.3f matches %s of %s - skipped" % (
                     name, ri, cons * sc, hit or "no period", candidates))
                 continue
             per, tag = hit[0], "current" if col == 0 else "comparative"
+            now = any(near[per])
+            if not now:
+                tag += " [original vintage]"
             gps = None
             if gp:
                 gps = [gp[0][2 * n + col] for n in range(3)]
@@ -350,9 +375,23 @@ class Notes:
                     self.ex.flags.append("NOTE TIE segments %s:L%d GP %s != total %.3f" % (name, gp[1], gps, gp[0][6 + col]))
                     gps = None
             for n in range(3):
-                self.put("seg%d_rev" % (n + 1), per, segs[n] * sc, "%s:L%d %s (ขายและบริการ)" % (name, ri, tag), rank)
+                self.put_geo("seg%d_rev" % (n + 1), per, segs[n] * sc, "%s:L%d %s (ขายและบริการ)" % (name, ri, tag), rank, now)
                 if gps:
-                    self.put("seg%d_gp" % (n + 1), per, gps[n] * sc, "%s:L%d %s" % (name, gp[1], tag), rank)
+                    self.put_geo("seg%d_gp" % (n + 1), per, gps[n] * sc, "%s:L%d %s" % (name, gp[1], tag), rank, now)
+
+    def put_geo(self, key, per, v, src, rank, now):
+        """TRT geographic rows (L43, notes run after apply_restated): a table that ties to the figure now held wins over
+        one that ties only to the original filing ('[original vintage]'); among equals the later filing wins - a
+        comparative (rank 1) is always printed after the period's own filing (rank 0)"""
+        k = "C|%s|%s" % (key, per)
+        old = self.ex.facts.get(k)
+        old_orig = old is not None and "[original vintage]" in old["src"]
+        if old is None or (now and old_orig) or (now == (not old_orig) and rank > old["rank"]):
+            if old is not None and abs(old["v"] - v) > 0.0015:
+                self.ex.flags.append("RESTATED %s: latest %.3f (%s) used, original %.3f (%s)" % (k, v, src, old["v"], old["src"]))
+            self.ex.facts[k] = {"v": v, "src": src, "rank": rank}
+        elif now == (not old_orig) and abs(old["v"] - v) > 0.0015:
+            self.ex.flags.append("CONFLICT %s: kept %.3f (%s), saw %.3f (%s)" % (k, old["v"], old["src"], v, src))
 
     def segments_local_export(self, lines, name, candidates, s, e, sc):
         """TOG: columns = segment 1..n | total segments | eliminations | consolidated, each [cur, prior]; external revenue

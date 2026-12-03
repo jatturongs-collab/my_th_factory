@@ -46,6 +46,14 @@ class Labels(unittest.TestCase):
         self.assertEqual(X.match("IS", "ต้นทุนขาย"), "cogs")
         self.assertEqual(X.match("IS", "เงินปันผลรับ"), "div_inc_is")
 
+    def test_glued_heading_and_asset_impairment(self):
+        # 2022-06-30_FS_Q2-2565 L188 / 2022-12-31_FS_FY-2565 L180: heading glued to the first sub-item
+        self.assertEqual(X.match("IS", "ค่าใช้จ่ายอื่น - ขาดทุนจากอัตราแลกเปลี่ยน"), "fx_loss")
+        self.assertEqual(X.match("IS", "ค่าใช้จ่ายอื่น - ขาดทุนจากการด้อยค่าของสินทรัพย์"), "impair_asset")
+        self.assertEqual(X.match("IS", "-  ขาดทุนจากการด้อยค่าของสินทรัพย์"), "impair_asset")
+        self.assertEqual(X.match("IS", "ขาดทุนจากการด้อยค่าค่าความนิยม"), "impairment")     # HTECH goodwill unchanged
+        self.assertEqual(X.match("IS", "ค่าใช้จ่ายอื่น"), "other_exp")
+
 
 @unittest.skipUnless((TRT_LAKE / "filings").is_dir(), "TRT lake not on this machine")
 class RealFiles(unittest.TestCase):
@@ -75,6 +83,18 @@ class RealFiles(unittest.TestCase):
         self.assertEqual([g("seg%d_rev" % n, "2026Q3") for n in (1, 2, 3)], [513.19, 437.63, -96.26])
         self.assertEqual([g("seg%d_gp" % n, "9M2026") for n in (1, 2, 3)], [643.84, 136.70, 5.49])
         self.assertEqual(g("seg1_rev", "2025Q3"), 326.60)                                 # comparative column
+
+    def test_other_income_presentation_bridge(self):
+        # 9M-2565 one line 'รายได้อื่น' 10.423 (L302); FY-2565 FX gain 8.476 + อื่นๆ 17.279 (L171-172)
+        q = self.f["C|other_income|2022Q4"]
+        self.assertAlmostEqual(q["v"], 8.476 + 17.279 - 10.423, places=2)
+        self.assertNotIn("C|fx_gain|2022Q4", self.f)
+        self.assertTrue(any(x.startswith("OTHER INCOME PRESENTATION 2022Q4") for x in self.out["flags"]))
+
+    def test_asset_impairment_read(self):
+        # 2022-09-30_FS_Q3-2565 L314 '-  ขาดทุนจากการด้อยค่าของสินทรัพย์ | 12 | 600000' (9M); FY-2564 comparative 12.56
+        self.assertAlmostEqual(self.f["C|impair_asset|9M2022"]["v"], 0.6, places=3)
+        self.assertAlmostEqual(self.f["C|impair_asset|FY2020"]["v"], 12.560, places=3)
 
     def test_q4_other_income_derived(self):
         self.assertAlmostEqual(self.f["C|oth_misc|2025Q4"]["v"], 12.962 - 10.003, places=2)

@@ -76,6 +76,8 @@ LABELS = {
                        r"insurance compensation income"]),
         # HTECH FY-2568: goodwill impairment inside operating profit - own key, flagged as a possible one-off for the owner
         ("impairment", [r"ขาดทุนจากการด้อยค่า(ของ)?ค่าความนิยม", r"impairment loss on goodwill"]),
+        # TRT 2564-2566: asset impairment sub-item under 'ค่าใช้จ่ายอื่น' (stays in core profit; not goodwill)
+        ("impair_asset", [r"ขาดทุนจากการด้อยค่า(ของ)?สินทรัพย์"]),
         ("total_exp", [r"รวมค่าใช้จ่าย", r"total expenses?"]),
         ("op_profit", [r"กำไร(ขาดทุน)?\s*จาก(กิจกรรม)?(การ)?ดำเนินงาน",
                        # HTECH: literal '(ขาดทุน)'; English files call operating profit 'from continuing operations'
@@ -155,7 +157,7 @@ COMPILED = {st: [(k, [re.compile(p, re.I) for p in ps]) for k, ps in rows] for s
 FLOW = {"IS", "CF"}
 NO_SCALE = {"eps"}
 CASH_PAYMENTS = {"capex_ppe", "capex_intang", "capex_mold", "div_paid", "div_nci"}   # YTD can only grow (L32)
-ZERO_IF_ABSENT = {"deriv_gl", "ecl_ifrs9", "rev_contract", "cost_contract", "fv_loss", "div_inc_is", "other_exp", "fire_loss", "fire_comp", "impairment", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
+ZERO_IF_ABSENT = {"deriv_gl", "ecl_ifrs9", "rev_contract", "cost_contract", "fv_loss", "div_inc_is", "other_exp", "fire_loss", "fire_comp", "impairment", "impair_asset", "fx_gain", "fx_loss", "div_paid"}  # FX: TOG FY-2567 (L41); one-off rows that appear only in the period they happen (L28)
 
 TITLE = [("BS", re.compile(r"^งบ(แสดง)?ฐานะการเงิน|^statements? of financial position", re.I)),
          ("IS", re.compile(r"^งบกำไรขาดทุน|^statements? of (comprehensive )?income|^statements? of profit", re.I)),
@@ -254,6 +256,14 @@ def values_of(cells, note_col=None, group=False):
 
 def match(stmt, label):
     lab = la_norm(label)
+    if stmt == "IS":
+        # TRT 2565-2566: heading glued to its first sub-item ('ค่าใช้จ่ายอื่น - ขาดทุนจากอัตราแลกเปลี่ยน') - the sub-item
+        # decides the key, as in the periods that print it on its own row (L42 glued-cell rule)
+        m = re.match(r"(ค่าใช้จ่ายอื่น|รายได้อื่น)\s*-\s*(\S.*)$", lab)
+        if m:
+            sub = match(stmt, m.group(2))
+            if sub:
+                return sub
     for key, rxs in COMPILED[stmt]:
         if any(rx.match(lab) for rx in rxs):
             return key
@@ -461,6 +471,8 @@ class Extractor:
         keys = {k.split("|")[1] for k in self.facts}
         years = {int(re.search(r"(\d{4})", k.split("|")[2]).group(1)) for k in self.facts}
         flow_keys = [k for k in keys if any(k == kk for st in FLOW for kk, _ in LABELS[st]) or re.fullmatch(r"seg\d+_(rev|gp)|fx_mda|oth_misc", k)]
+        self.no_derive = set()
+        self.other_income_bridge(years)
         for key in flow_keys:
             if key == "eps":
                 continue
@@ -482,7 +494,7 @@ class Extractor:
                             not (q_rev and q_rev["rank"] < 2):     # a filed 3M statement without the row = the quarter is 0 (TOG Q2-2566)
                         # TOG FY-2567: 9M shows an FX loss row, the FY statement has none (net gain) = 0, Q4 reverses it
                         a = {"v": 0.0, "src": "no %s row in %s statement (= 0)" % (key, ytd_k.split("|")[2])}
-                    if qk in self.facts or a is None or b is None:
+                    if qk in self.facts or qk in self.no_derive or a is None or b is None:
                         continue
                     if key in CASH_PAYMENTS and a["v"] * b["v"] > 0 and abs(a["v"]) < abs(b["v"]) - 0.001:  # equal YTD = no payment, not a decrease
                         # a cash payment cannot shrink from one YTD to the next: the quarter flips sign (memory.md L32)
@@ -496,6 +508,33 @@ class Extractor:
                     self.facts[qk] = {"v": a["v"] - b["v"], "rank": 2,
                                       "src": "derived: %s − %s (%s; %s)" % (["", "", "6M", "9M", "FY"][q], ["", "", "Q1", "6M", "9M"][q], a["src"], b["src"])}
             # Q1 in a cash-flow statement is filed as 3M -> already keyed 2026Q1
+
+    def other_income_bridge(self, years):
+        """TRT: one YTD prints 'รายได้อื่น' as one figure (other_income), the next splits it into FX gain + 'อื่นๆ'
+        (fx_gain + oth_misc, no subtotal). Line by line the quarter would subtract unlike rows, so the quarter gets
+        other_income = (fx_gain + oth_misc) of one side - other_income of the other, and no fx_gain / oth_misc row."""
+        g = lambda k, p: self.facts.get("C|%s|%s" % (k, p))
+        for y in sorted(years):
+            for q, cur, prev in ((2, "6M%d" % y, "%dQ1" % y), (3, "9M%d" % y, "6M%d" % y), (4, "FY%d" % y, "9M%d" % y)):
+                qp = "%dQ%d" % (y, q)
+                sides = []
+                for p in (cur, prev):
+                    oi, fg, om = g("other_income", p), g("fx_gain", p), g("oth_misc", p)
+                    if oi is not None and om is None:
+                        sides.append((oi["v"], oi["src"], "combined"))
+                    elif om is not None and oi is None:
+                        sides.append(((fg["v"] if fg else 0.0) + om["v"], "fx_gain + oth_misc (%s)" % "; ".join(
+                            x["src"] for x in (fg, om) if x), "split"))
+                    else:
+                        sides.append(None)
+                if None in sides or sides[0][2] == sides[1][2] or g("other_income", qp) is not None:
+                    continue
+                (a, sa, _), (b, sb, _) = sides
+                self.facts["C|other_income|%s" % qp] = {"v": a - b, "rank": 2, "src": "derived: %s − %s, other income "
+                                                        "presentation differs (%s; %s)" % (cur, prev, sa, sb)}
+                self.no_derive |= {"C|fx_gain|%s" % qp, "C|oth_misc|%s" % qp}
+                self.flags.append("OTHER INCOME PRESENTATION %s: %s %s vs %s %s - quarter shows other income as one line"
+                                  % (qp, cur, sides[0][2], prev, sides[1][2]))
 
     def balance_q4(self):
         """a fiscal year-end balance is keyed FY<y>; the quarterly model also needs it under <y>Q4 (same date)"""
@@ -659,7 +698,7 @@ class Extractor:
         checks = [("assets = liabilities + equity", "total_assets", ("total_liab", "total_equity")),
                   ("L&E total", "total_le", ("total_liab", "total_equity")),
                   ("revenue lines = total revenue", "total_rev", ("rev_sales", "rev_service", "rev_contract", "other_income", "oth_misc", "div_inc_is", "fin_inc", "fx_gain", "fire_comp")),
-                  ("cost lines = total expenses", "total_exp", ("cogs", "cogs_service", "cost_contract", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment", "fv_loss")),
+                  ("cost lines = total expenses", "total_exp", ("cogs", "cogs_service", "cost_contract", "selling", "admin", "other_exp", "fire_loss", "fx_gl_exp", "fx_loss", "impairment", "impair_asset", "fv_loss")),
                   ("PBT + tax = NP", "np", ("pbt", "tax")),
                   ("op + finance + below-op = PBT", "pbt", ("op_profit", "fin_cost", "deriv_gl", "ecl_ifrs9")),
                   ("current + non-current assets", "total_assets", ("total_ca", "total_nca")),
