@@ -38,7 +38,7 @@ PACK = {
     "ytd_recon": [{"key": "rev_hosp", "status": "OK"}],
     "seasonality": {"note": "ฤดูกาล: ...", "n": 5},
     "mix": {"rows": [{"id": "sso", "label": "SSO", "cur": 630.01, "pq": 439.61, "py": 302.19, "yoy": 1.0848, "qoq": 0.4331, "share": 0.6231}],
-            "sources": {k: {"from": "assumptions", "tier": "T3", "src": "Oppday", "mda_recon": "FAIL"} for k in ("2026Q3", "2026Q2", "2025Q3")},
+            "sources": {k: {"from": "assumptions", "tier": "T2", "src": "Oppday", "mda_recon": "FAIL"} for k in ("2026Q3", "2026Q2", "2025Q3")},
             "totals": {}, "ladder": [{"period": k, "gpm": 0.3, "sga_pct": 0.1, "core_op_m": 0.2, "core_pbt_m": 0.2, "core_np_m": 0.15}
                                      for k in ("2026Q3", "2026Q2", "2025Q3")]},
     "balance": {"da": [{"q": "2026Q3", "da": 44.26}], "oplev": {}, "dso": {"2026Q3": 43.7, "2026Q2": 39.4, "2025Q3": 30.7},
