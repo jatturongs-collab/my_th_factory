@@ -201,3 +201,16 @@
 - **Why:** lake_gap ตั้ง `SECTOR = "Hospital"` ตายตัว — TOG ได้บทวิเคราะห์ healthcare 8 ไฟล์ใน ledger; DAOL ไม่มีเลข id ในชื่อจึงจับคู่ไม่ได้และ Mode 1 มองไม่เห็น
 - **How:** แก้ `lake_gap.owner_sectors` / `papers_gap` + `lake_adapter.overlay` (1 ธ.ค. 2569); ยังไม่มีเทสต์ (เสนอเพิ่มตอน retro)
 - **Case:** TOG S0 1 ธ.ค. 2569 `work\TOG\_LAKE_GAP.md` 19 → 1 ข้อ
+
+### L40 — ตัวชี้นำเฉพาะหุ้นอ่านจาก `references\leading\` ไม่ใช่จาก dashboard และไม่ใช้ป้ายไฟของ dashboard | status: promoted → `leading_htech.py` / `leading_tog.py` + flag `LEADING_OUTLIER`/`STALE`/`MISSING` + `tests/test_leading_htech.py`, `tests/test_leading_tog.py` 2026-12-03
+- **Rule:** ข้อมูลภายนอกที่ใช้กับหุ้นตัวเดียว อ่านจาก `<T>\references\leading\` (bot เขียน) ผ่าน `leading_htech.py`; ใช้ MOC 8 หลักยอดทั้งโลก, Comtrade 6 หลักเป็นสำรองเท่านั้น ห้ามรวมกัน; แสดงตัวเลขดิบ ไม่ใช้ BULLISH/BEARISH; ส่วนงานที่ผูกต้องมีบรรทัดในงบ/One Report กำกับ
+- **Why:** การ์ด 1 ของ dashboard ขึ้น NO DATA เพราะปนพิกัด 6 หลัก (ไม่มียอดทั้งโลก) กับ 8 หลัก; เกณฑ์ไฟจราจรเจ้าของยังไม่อนุมัติ (L24)
+- **How:** `leading_htech.py` + `quarterly_factory` §7 + flag `LEADING_OUTLIER` / `LEADING_STALE` / `LEADING_MISSING` + `tests/test_leading_htech.py` (1 ธ.ค. 2569)
+- **TOG case (1 ธ.ค. 2569):** `leading_tog.py` (HS 90015000/90014000 MOC 8 หลัก + ปลายทางที่เจ้าของระบุ + TOG ÷ ส่งออกไทย, ไม่ใช้ r = −0.29 จาก Tier 3) + `tests/test_leading_tog.py`; ฐาน < 1 ล้านบาท (เลนส์แก้ว) ไม่คำนวณ YoY / outlier; ข้อมูลมี 24 เดือน → n = 3
+- **Case:** HTECH Q3-2569 — HS 82079000 มี.ค.69 = 3,424 ล้านบาท (เดือนอื่น ~170–200 ล้าน) ถูก flag; ทดสอบย้อนหลัง HDD vs ส่วนงาน 1 ได้แค่ 3 ไตรมาส
+
+### L42 — งบรวมของหุ้นใหม่มีรูปแบบที่ HTECH ไม่มี: ประกอบวันที่ / ตัดเซลล์ที่ติดกัน / ชื่อบรรทัด "loans to" / ตารางส่วนงานแบบในประเทศ+ต่างประเทศ | status: promoted → `extract_fs_lake.py` + `fs_notes_factory.segments_local_export` + `regress_extract.py` + `tests/test_extract_tog.py` 2026-12-03
+- **Rule:** หุ้นใหม่ทุกตัวต้องผ่าน tie-out 0 + `regress_extract.py` (TMW/UTP/HTECH changed/removed 0) + ด่าน NP ของ workbook ก่อนใช้; รายการ "ไม่มีแถว = 0" ต้องไม่ทับงวดที่ยื่นงบ 3 เดือนจริง; ขาดทุนเพลิงไหม้คิดเป็นลบเสมอ (`-abs`)
+- **Why:** TOG รอบแรก tie-out ล้ม 38, งบดุลรายไตรมาสหาย (วันที่แยก 2 แถว), "Short-term loans to related party" (สินทรัพย์) ถูกอ่านเป็นเงินกู้ธนาคาร (FY2568 st_debt 2.40 แทน 920), core_np Q2/2569 = −494 ลบ. เพราะขาดทุนเพลิงไหม้พิมพ์เป็นบวก, ส่วนแบ่งบริษัทร่วมไม่ถูกอ่าน → workbook NP FAIL, หัวข้อ "Segment information" ถูกตัดก่อนตาราง
+- **How:** `extract_fs_lake.py` (SPLIT_DM_RX, group header ก่อน live, glued-cell rule, ZERO_IF_ABSENT + fx/div, `share_assoc`, lookahead `(?!loans? to)`), `fs_notes_factory.segments_local_export` (คอลัมน์ตัดบัญชีเก็บเป็นส่วนงานสุดท้าย) + nature "significant items only" + `tests/test_extract_tog.py` (1 ธ.ค. 2569)
+- **Case:** `D:\data_lake\TH\TOG\references\source_notes.md` แถว 1 ธ.ค. 2569
