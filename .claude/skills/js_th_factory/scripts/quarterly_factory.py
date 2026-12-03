@@ -276,6 +276,9 @@ def build(ticker, quarter, sdir=None, fetch=False):
     if pk["leading_stock"] is None:
         import leading_tog as LT                     # TOG: Thai customs HS 9001.50/9001.40 + destinations (owner 1 Dec 2569)
         pk["leading_stock"] = LT.for_report(ticker, fin, qt["period"])
+    if pk["leading_stock"] is None:
+        import leading_trt as LTR                    # TRT: Thai transformer exports + PPI + 59-2 (owner 3 Dec 2569)
+        pk["leading_stock"] = LTR.for_report(ticker, fin, qt["period"])
     for x in (pk["leading_stock"] or {}).get("stale") or []:
         flag(integ, x["code"], "warn", x["text"])
     for m in (pk["leading_stock"] or {}).get("missing") or []:

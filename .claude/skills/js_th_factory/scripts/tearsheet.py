@@ -497,6 +497,10 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     if fin.get("extractor") != FACTORY_EXTRACTOR:
         raise Stop("financials.json ของ %s ไม่ได้มาจาก %s (extractor=%r) — tearsheet ใช้กับหุ้นโรงงานเท่านั้น (memory.md L23)"
                    % (ticker, FACTORY_EXTRACTOR, fin.get("extractor")))
+    import leading_htech, notes_extra                  # customer advances from the notes (owner 3 Dec 2569, TRT)
+    fdir = leading_htech.folder(ticker).parent.parent / "filings"
+    if fdir.is_dir():
+        notes_extra.apply(fin, fdir)
     if assumptions is None:
         ap = rdir / ("%s_assumptions.json" % ticker)
         assumptions = json.loads(ap.read_text(encoding="utf-8")) if ap.is_file() else {}

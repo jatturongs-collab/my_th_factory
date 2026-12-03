@@ -234,7 +234,7 @@ def leading(sdir, ticker, q_last):
             "n": d.get("n"), "hits": d.get("hits"), "beta": d.get("beta"),
             "pairs": [{"q": r["q"], "seg_yoy": r["seg_yoy"], "cipa_yoy": lead(r)} for r in bt[-6:]],
             "nowcast": d.get("nowcast") or {},
-            "lead_name": "CIPA" if any("cipa_yoy" in r for r in d.get("backtest") or []) else "ส่งออกไทย HS 90015000"}
+            "lead_name": d.get("lead_name") or ("CIPA" if any("cipa_yoy" in r for r in d.get("backtest") or []) else "ส่งออกไทย HS 90015000")}
 
 
 def peer_rows(asm, ticker):

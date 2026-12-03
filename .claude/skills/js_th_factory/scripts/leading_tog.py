@@ -49,6 +49,8 @@ def by_partner(path):
         for r in csv.DictReader(f):
             if r["source"] != "MOC" or r["value_thb"] in ("", None):
                 continue
+            if (r.get("flow") or "EXPORT").upper() != "EXPORT":      # TRT files carry IMPORT rows too (3 Dec 2569)
+                continue
             out.setdefault(r["partner_code"], {})[r["month"]] = float(r["value_thb"])
     return out
 
