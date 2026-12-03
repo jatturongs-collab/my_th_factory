@@ -456,6 +456,14 @@ def build_md(p, nar, problems=()):
     elif not sector_block(o, p, "p1", head=True):
         w("_ยังไม่มีไฟล์ leading indicator (`leading_cipa.py %s`)_" % t)
     w("")
+    bk = p.get("backlog")
+    if bk:                                       # TRT: order backlog (Tier 2, owner 3 Dec 2569)
+        w("\n### งานในมือ (backlog) — ตัวชี้นำรายได้ 1–2 ปี (Tier 2)")
+        for x in bk:
+            w(x)
+        w("")
+        w(TS.MARK % "backlog")
+        w("")
     bullets(o, pe.get("leading"))
     bullets(o, pe.get("future"))
 
@@ -604,6 +612,7 @@ def stem(p):
 TS_MD = {"summary": "*(ตารางสรุปผลประกอบการ มาร์จิ้น (รวม %GPM แยกส่วนงาน) และรายการงบดุลจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "seg": "*(กราฟ REVENUE BY SEGMENT และ GP% BY SEGMENT 16 ไตรมาสจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "inv": "*(กราฟ INVENTORY vs ลูกหนี้การค้า / DIO จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "backlog": "*(กราฟ BACKLOG 16 ไตรมาส + ครอบคลุมกี่เดือน จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "annual": "*(กราฟรายปี 3 ปีบัญชีและปันผลจาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*"}
 
 
@@ -620,7 +629,7 @@ def tearsheet_blocks(p):
         flag = "<p><b>[FLAG: TEARSHEET]</b> %s</p>" % R.esc_md(str(e))
         return {k: flag for k in TS_MD}, None, None
     pt = ts["parts"]
-    return ({"summary": pt["summary"], "seg": '<div class="g">%s%s</div>' % (pt["seg_rev"], pt["seg_gp"]), "inv": '<div class="g">%s</div>' % pt["inv"],
+    return ({"summary": pt["summary"], "seg": '<div class="g">%s%s</div>' % (pt["seg_rev"], pt["seg_gp"]), "inv": '<div class="g">%s</div>' % pt["inv"], "backlog": '<div class="g">%s</div>' % pt["backlog"] if pt.get("backlog") else "",
              "annual": '<div class="g two">%s%s</div>' % (pt["annual"], pt["div"])}, ts["css"], ts)
 
 

@@ -273,6 +273,8 @@ def build(ticker, quarter, sdir=None, fetch=False):
         flag(integ, "SECTOR_MISSING", "warn", "ไม่มีไฟล์ %s ใน %s" % (m, pk["sector"]["folder"]))
     import leading_htech as LH                       # stock-only leading data, references\leading\ (owner 1 Dec 2569: HTECH)
     pk["leading_stock"] = LH.for_report(ticker, fin, qt["period"])
+    import backlog as BL                             # order backlog (Tier 2, TRT only - owner 3 Dec 2569)
+    pk["backlog"] = BL.report_lines(ticker, WORK / ticker / "report", LH.folder(ticker).parent.parent / "transcripts")
     if pk["leading_stock"] is None:
         import leading_tog as LT                     # TOG: Thai customs HS 9001.50/9001.40 + destinations (owner 1 Dec 2569)
         pk["leading_stock"] = LT.for_report(ticker, fin, qt["period"])
@@ -497,6 +499,8 @@ def build_md(pk, nar):
         ls = pk["leading_stock"]
         L += ["", "## 7. ตัวชี้นำ (ศุลกากร + WDC/STX, Tier 3) และ watchlist", ""] + ls["head"] + [""] + ls["body"]
         L += ["รายละเอียด: `%s`" % ls["file"], ""] if ls.get("file") else []
+    if pk.get("backlog"):                             # TRT: order backlog = leading indicator of revenue (Tier 2)
+        L += ["### Backlog (งานในมือ, Tier 2) — ตัวชี้นำรายได้ 1–2 ปี", ""] + pk["backlog"] + ["", TS_MARK % "backlog", ""]
     elif pk.get("uses_cipa", True):
         L += ["", "## 7. ตัวชี้นำ (CIPA, Tier 3) และ watchlist", ""]
     else:                                            # UTP 28 Nov 2569: camera statistics are not a paper maker's indicator
@@ -546,6 +550,7 @@ TS_MARK = __import__("tearsheet").MARK   # html-only blocks swapped in by finish
 TS_MD = {"summary": "*(ตาราง \"สรุปผลประกอบการล่าสุด\" จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "seg": "*(กราฟ REVENUE BY SEGMENT และ GP% BY SEGMENT จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "inv": "*(กราฟ INVENTORY vs ลูกหนี้การค้า / DIO จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
+         "backlog": "*(กราฟ BACKLOG 16 ไตรมาส + ครอบคลุมกี่เดือน จาก tearsheet อยู่ในไฟล์ .html ฉบับเดียวกัน)*",
          "cipa": ""}
 CIPA_DIR = __import__("leading_cipa").CIPA_CSV.parent     # one path for the CIPA folder (leading_cipa.py)
 
@@ -610,13 +615,14 @@ def tearsheet(pk):
 def finish(md, html, pk, parts=None, css=None):
     """swap the TS markers: tearsheet panels / CIPA page into the html, a pointer into the md (the md stays plain text)"""
     import tearsheet as TS
-    if parts is None and any(TS_MARK % k in md for k in ("summary", "seg", "inv")):
+    if parts is None and any(TS_MARK % k in md for k in ("summary", "seg", "inv", "backlog")):
         ts = tearsheet(pk)
         parts, css = ts["parts"], ts["css"]
     parts = parts or {}
     blocks = {"summary": parts.get("summary", ""),
               "seg": '<div class="g">%s%s</div>' % (parts.get("seg_rev", ""), parts.get("seg_gp", "")) if parts else "",
-              "inv": '<div class="g">%s</div>' % parts.get("inv", "") if parts else ""}
+              "inv": '<div class="g">%s</div>' % parts.get("inv", "") if parts else "",
+              "backlog": '<div class="g">%s</div>' % parts.get("backlog", "") if parts and parts.get("backlog") else ""}
     cs = pk.get("cipa_chart")
     if cs and TS_MARK % "cipa" in md:
         try:

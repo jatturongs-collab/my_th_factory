@@ -44,6 +44,18 @@ class Backlog(unittest.TestCase):
         self.assertEqual(BL.apply(fin, self.d, "TRT", warn=lambda m: None), 1)
         self.assertEqual(fin["facts"]["C|backlog|2025Q3"]["v"], 1934.0)
 
+    def test_report_lines_qoq_and_delivery(self):
+        import json
+        csvt = ("as_of_date,group,segment,backlog,delivery_y1,delivery_y2,delivery_y3,source_pdf,page\n"
+                "2026-09-30,Transformer,GOV + Local,1100,277,784,39,b,20\n2026-09-30,Transformer,Export,2982,519,2079,384,b,20\n")
+        (self.d / "2026-11-26_Oppday_Q3-2569_backlog.csv").write_text(csvt, encoding="utf-8")
+        (self.d / "TRT_backlog.json").write_text(json.dumps(BL.build(self.d)), encoding="utf-8")
+        txt = "\n".join(BL.report_lines("TRT", self.d, self.d))
+        self.assertIn("| 2026-09-30 | 1,100 | 2,982 | – | – | – |", txt)   # no non-transformer row = no total, never invented
+        self.assertIn("| 2025-09-30 | 947 | 760 | 227 | 1,934 |", txt)
+        self.assertIn("ปี 2569 796 / ปี 2570 2,863 / ปี 2571 423", txt)
+        self.assertIsNone(BL.report_lines("UTP", self.d))
+
 
 if __name__ == "__main__":
     unittest.main()

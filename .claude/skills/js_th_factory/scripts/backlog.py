@@ -134,7 +134,7 @@ def render(t, rows):
 
 
 def apply(fin, rdir, ticker, warn=print):
-    """add C|backlog|<YYYYQn> (and FY<YYYY> for Q4) from <T>_backlog.json when financials.json has none (Tier 2)"""
+    """add C|backlog|<YYYYQn> (+ backlog_gov / backlog_export / backlog_other; FY<YYYY> for Q4) from <T>_backlog.json when financials.json has none (Tier 2)"""
     p = Path(rdir) / ("%s_backlog.json" % ticker)
     facts = fin.setdefault("facts", {})
     if not p.is_file() or any(k.split("|")[1] == "backlog" for k in facts):
@@ -148,14 +148,72 @@ def apply(fin, rdir, ticker, warn=print):
         if not fiscal.is_period_end(ticker, dd):
             continue
         q, be = fiscal.quarter_of(ticker, dd)
-        f = {"v": v, "src": "Tier 2 %s (%s)" % (src, p.name)}
-        facts["C|backlog|%dQ%d" % (be - fiscal.BE, q)] = f
-        if q == 4:
-            facts["C|backlog|FY%d" % (be - fiscal.BE)] = f
+        vals = r["vals"]
+        parts = {"backlog": (v, src)}
+        for key, ks in (("backlog_gov", ("gov",)), ("backlog_export", ("export",)), ("backlog_other", ("service", "non"))):
+            got = [vals[k] for k in ks if k in vals]
+            if got:
+                parts[key] = (sum(x[0] for x in got), " + ".join(x[1] for x in got))
+        for key, (vv, ss) in parts.items():
+            f = {"v": vv, "src": "Tier 2 %s (%s)" % (ss, p.name)}
+            facts["C|%s|%dQ%d" % (key, be - fiscal.BE, q)] = f
+            if q == 4:
+                facts["C|%s|FY%d" % (key, be - fiscal.BE)] = f
         n += 1
     if n:
         warn("backlog: %d quarter-ends from %s (Tier 2)" % (n, p.name))
     return n
+
+
+def delivery(tdir):
+    """delivery plan by year from the newest *_backlog.csv: {'deck', 'as_of', 'years': {label: value}, 'src'} or None"""
+    files = sorted(Path(tdir).glob("*_backlog.csv"))
+    if not files:
+        return None
+    p = files[-1]
+    with p.open(encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r.get("segment") != "Total"]
+    last = max(r["as_of_date"] for r in rows)
+    yr = int(last[:4]) + fiscal.BE
+    out = {}
+    for i in (1, 2, 3):
+        vals = [float(r["delivery_y%d" % i].replace(",", "")) for r in rows
+                if r["as_of_date"] == last and (r.get("delivery_y%d" % i) or "").strip() not in ("", "-")]
+        if vals:
+            out["ปี %d" % (yr + i - 1)] = sum(vals)
+    return {"deck": p.name[:10], "as_of": last, "years": out, "src": p.name} if out else None
+
+
+def report_lines(ticker, rdir, tdir=None, n=5):
+    """md lines for the quarterly §7 / deep-dive §1 (Tier 2): last n quarter-ends with QoQ, export share, delivery plan.
+    None when the stock has no <T>_backlog.json (only TRT, owner 3 Dec 2569)."""
+    p = Path(rdir) / ("%s_backlog.json" % ticker)
+    if not p.is_file():
+        return None
+    rows = json.loads(p.read_text(encoding="utf-8"))
+    ks = list(rows)
+    f = lambda x: "–" if x is None else "{:,.0f}".format(x)
+    L = ["Tier 2: สไลด์ Oppday (ไม่ใช่งบ) · ล้านบาท · สร้างโดย `backlog.py` · deck ล่าสุดที่แสดงวันที่นั้นชนะ", "",
+         "| ณ วันที่ | GOV+Local | ส่งออก | อื่น | รวม | เปลี่ยน QoQ | %ส่งออก | หมายเหตุ |", "|---|---:|---:|---:|---:|---:|---:|---|"]
+    for i, d in enumerate(ks):
+        if i < len(ks) - n:
+            continue
+        v = rows[d]["vals"]
+        g = lambda k: v[k][0] if k in v else None
+        tot, prev = g("total"), (rows[ks[i - 1]]["vals"].get("total") or [None])[0] if i else None
+        oth = None if g("service") is None and g("non") is None else sum(x for x in (g("service"), g("non")) if x is not None)
+        calc = [k for k in ("transformer", "non", "total") if k in v and v[k][1] == "calc"]
+        L.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            d, f(g("gov")), f(g("export")), f(oth), f(tot),
+            "–" if tot is None or prev is None else "{:+,.0f}".format(tot - prev),
+            "–" if not tot or g("export") is None else "%.0f%%" % (g("export") / tot * 100),
+            "; ".join(rows[d]["flags"] + (["calc: " + ", ".join(calc)] if calc else []))))
+    dl = delivery(tdir) if tdir else None
+    if dl:
+        L += ["", "แผนส่งมอบ backlog ณ %s (deck %s, `%s`): %s ล้านบาท" % (
+            dl["as_of"], dl["deck"], dl["src"], " / ".join("%s %s" % (k, f(x)) for k, x in dl["years"].items()))]
+    L += ["", "ตารางเต็ม: `work/%s/report/%s_backlog.md`" % (ticker, ticker)]
+    return L
 
 
 def main(argv=None):

@@ -640,6 +640,22 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     has_backlog = any(v is not None for v in backlog)
     if not has_backlog:
         D.gap("Backlog (Oppday, Tier 2)", "ไม่มีใน financials.json")
+    # backlog chart (Tier 2, owner 3 Dec 2569): stacked by customer group + coverage = backlog / TTM revenue x 12
+    s5e = []
+    if has_backlog:
+        for key, nm, col in (("backlog_gov", "GOV+Local", LBLUE), ("backlog_export", "ส่งออก", ORANGE),
+                             ("backlog_other", "บริการ+ไม่ใช่หม้อแปลง", GREY)):
+            got = [D.get(key, k, gap=False) for k in q16]
+            if any(v is not None for v, _ in got):
+                s5e.append(dict(name=nm, kind="stack", vals=[v for v, _ in got], srcs=[x for _, x in got], color=col, fmt=f_amt))
+        q19 = quarters_back(ce, q, 19)
+        cov = []
+        for i, k in enumerate(q16):
+            revs = [D.line("rev", x, gap=False)[0] for x in q19[i:i + 4]]
+            cov.append(None if backlog[i] is None or None in revs or not sum(revs) else backlog[i] / sum(revs) * 12)
+        s5e.append(dict(name="Backlog รวม", kind="line", vals=backlog, color=NAVY, fmt=f_amt))
+        s5e.append(dict(name="ครอบคลุม (เดือน)", kind="line", vals=cov, color=RED, axis="r", dash=True,
+                        fmt=lambda v: "%.1f" % v, labels=False))
 
     # ---- S6 annual: last 3 FY + YTD
     ann = ["FY%d" % y for y in (ce - 3, ce - 2, ce - 1)] + ([ytd] if q != 4 else [])
@@ -752,6 +768,10 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
         "inv": panel("INVENTORY (แท่ง) vs ลูกหนี้การค้า / DIO", C(s5c, q16, xq, rfmt=lambda v: "%.0f" % v),
                      note="เงินรับล่วงหน้าจากลูกค้า: " + ("แสดงเป็นแท่งสีส้ม" if any(v is not None for v in adv) else "N/A (ไม่มีในงบ)")),
     }
+    parts["backlog"] = panel("BACKLOG ณ สิ้นไตรมาส (Tier 2: สไลด์ Oppday) / ครอบคลุมกี่เดือน",
+                             C(s5e, q16, xq, w=752, rfmt=lambda v: "%.0f" % v), span=2,
+                             note="ข้อมูลจากสไลด์บริษัท (Tier 2) ไม่ใช่งบ · deck ล่าสุดที่แสดงวันที่นั้นชนะ · "
+                                  "ครอบคลุม = backlog ÷ รายได้จากการขาย 4 ไตรมาสล่าสุด × 12 [คำนวณ]") if s5e else ""
     parts["annual"] = "\n".join(panel(title, C(ss, ann, xa)) for title, ss in s6)
     parts["div"] = panel("DIVIDEND: EPS vs DPS / PAYOUT", C(s7a, fy5, [disp(k).replace(" (", "\n(") for k in fy5], lfmt=f_eps),
                          note="DPS: %s" % (mk.get("dps_note") or "N/A"))
@@ -783,7 +803,7 @@ def build(ticker, quarter=None, fin=None, assumptions=None, today=None):
     body.append(panel("OPERATING PROFIT / %OPM", C(s4b, q16, xq, w=752), span=2))
     body.append('</div><div class="sec">ตัวขับเคลื่อนธุรกิจ: %s</div><div class="g">'
                 % ("ส่วนงาน, สินค้าคงเหลือ/ลูกหนี้" if not no_seg else "สินค้าคงเหลือ/ลูกหนี้ (ส่วนงานเดียว)"))
-    body += [x for x in (parts["seg_rev"], parts["seg_gp"], parts["inv"]) if x]
+    body += [x for x in (parts["seg_rev"], parts["seg_gp"], parts["inv"], parts["backlog"]) if x]
     body.append('</div><div class="sec">ภาพรายปี — 3 ปีบัญชีล่าสุด + YTD</div><div class="g">')
     body.append(parts["annual"])
     body.append('</div><div class="sec">ปันผล ฤดูกาล ต้นทุนการเงินและภาษี</div><div class="g">')

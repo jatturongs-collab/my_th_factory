@@ -520,6 +520,8 @@ def build_pack(sdir, ticker, root=None):
     if not any(L[p].get("dps") for p in fys):
         pack["data_gaps"].append("ไม่มี DPS ใน financials.json — แสดงเงินปันผลจ่ายตามงบกระแสเงินสด / กำไร (ฐานเงินสด) แทน; "
                                  "DPS ล่าสุดมาจาก market block (รัน dividends_factsheet.py %s เพื่อใช้ตาราง XD ของ SET factsheet)" % ticker)
+    import backlog as BL, leading_htech as LH          # order backlog, Tier 2 (TRT only - owner 3 Dec 2569)
+    pack["backlog"] = BL.report_lines(ticker, os.path.join(sdir, "report"), LH.folder(ticker).parent.parent / "transcripts")
     return pack
 
 
@@ -643,6 +645,11 @@ def digest(p):
         w("  LEADING: อุตสาหกรรม MOC + OIE (Tier 3, sector_paper.py) แทน CIPA — ดู SECTOR DATA ด้านล่าง")
     else:
         w("  LEADING: ไม่มี %s_leading_%s.json — run leading_cipa.py %s (ต้องมีก่อนเขียน priority 1)" % (t, ld.get("quarter"), t))
+    if p.get("backlog"):                             # TRT order backlog (Tier 2: company slides, may enter tables labelled T2)
+        w("  BACKLOG (Tier 2, backlog.py):")
+        for x in p["backlog"]:
+            if x.startswith("|") or x.startswith("แผนส่งมอบ"):
+                w("    " + x)
     for f in sec.get("folders") or []:
         w("  SECTOR %s [%s] (Tier 3, context only)%s: %s" % (
             f["name"], f.get("role", "main"), (" — " + f["note"]) if f.get("note") else "",
